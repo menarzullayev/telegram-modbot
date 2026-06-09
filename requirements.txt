@@ -1,0 +1,7 @@
+kurigram==2.2.23
+tgcrypto
+nudenet
+onnxruntime
+pillow
+# Analitika grafiklari (/stats). Faqat grafik uchun — lazy import.
+matplotlib

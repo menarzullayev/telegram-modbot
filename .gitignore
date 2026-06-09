@@ -1,0 +1,13 @@
+# ⚠️ main.py da maxfiy session bor — agar repo public bo'lsa, main.py ni ham qo'shing!
+*.db
+*.db-wal
+*.db-shm
+*.session
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+!moderation.db
+!moderation.db-wal
+!moderation.db-shm

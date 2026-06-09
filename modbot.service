@@ -1,0 +1,19 @@
+[Unit]
+Description=Telegram NSFW Moderation Userbot (modbot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nsn
+WorkingDirectory=/home/nsn/Telegram/modbot
+EnvironmentFile=/home/nsn/Telegram/modbot/.env
+ExecStart=/home/nsn/Telegram/modbot/venv/bin/python -u /home/nsn/Telegram/modbot/main.py
+Restart=always
+RestartSec=10
+# xavfsizlik (hardening)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
