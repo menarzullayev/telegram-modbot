@@ -2,6 +2,7 @@
 # Secret values are loaded from `.env` (not committed).
 
 import os
+import json
 
 API_ID = int(os.getenv("MODBOT_API_ID", ""))
 API_HASH = os.getenv("MODBOT_API_HASH", "")
@@ -13,9 +14,10 @@ if not API_ID or not API_HASH or not SESSION_STRING:
         "Create /home/nsn/Telegram/modbot/.env."
     )
 
-# Telegram target group and log channel.
-TARGET = -1001189280641  # @uzdevcommunity
-LOG_CHANNEL = -1002773684539  # log kanal
+# Telegram target group and log channel (initial bootstrap).
+# Full dinamik boshqarish: bu qiymatlar DB (moderation.db/settings) ga default sifatida tushiriladi.
+TARGET_CHAT_ID = os.getenv("TARGET_CHAT_ID", "")
+LOG_CHANNEL_ID = os.getenv("LOG_CHANNEL_ID", "")
 
 # Moderation thresholds and behavior.
 DEFAULTS = {
@@ -39,6 +41,18 @@ EXPLICIT = {
     "ARMPITS_EXPOSED",
 }
 
-# Model fayllar yo'llari (modbot/models ichida).
-NUDENET_ONNX_PATH = "/home/nsn/Telegram/modbot/models/nudenet/320n.onnx"
+# Model fayllar yo'llari.
+# Deploy qilinayotgan joyga mos bo'lishi uchun relative (default) ishlatiladi.
+MODELS_DIR = os.getenv("MODELS_DIR", "models")  # ./models (WorkingDirectory ichidan)
+NUDENET_ONNX_PATH = os.path.join(MODELS_DIR, "nudenet", "320n.onnx")
+
+# NudeNet uchun explicit label allowlist.
+# Env format: EXPLICIT_LABELS_JSON='["FEMALE_GENITALIA_EXPOSED", "..."]'
+_EXPLICIT_JSON = os.getenv("EXPLICIT_LABELS_JSON", "")
+if _EXPLICIT_JSON:
+    EXPLICIT = set(json.loads(_EXPLICIT_JSON))
+if not _EXPLICIT_JSON:
+    # Fallback: agar env berilmasa, oldingi default allowlist ishlaydi.
+    # Bu keyinchalik env bilan to'liq override qilinadi.
+    pass
 

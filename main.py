@@ -13,6 +13,7 @@ import asyncio
 import glob
 import html
 import os
+import hashlib
 import re
 import shutil
 import sqlite3
@@ -30,18 +31,157 @@ from pyrogram.handlers import (
 from pyrogram.types import ChatPermissions
 
 DB_PATH = os.getenv("MOD_DB", "moderation.db")
+# Temp kiritish joyi dinamik (TMP_DIR env).
+TMP_DIR = os.getenv("TMP_DIR", "/tmp")
+tempfile.tempdir = TMP_DIR
+FFMPEG_BIN = os.getenv("FFMPEG_BIN", "ffmpeg")
 # =======================================================================
 
 from config import (
     API_ID,
     API_HASH,
     SESSION_STRING,
-    TARGET,
-    LOG_CHANNEL,
     DEFAULTS,
     EXPLICIT,
     NUDENET_ONNX_PATH,
+    TARGET_CHAT_ID,
+    LOG_CHANNEL_ID,
 )
+
+# ==================== Scammer (text/link) pipeline ====================
+# CTO: Weighted score (global), ban high-confidence (0.65+), 3x/10m -> ban.
+SCAM_BAN_THRESHOLD = 0.65
+SCAM_SUSPICIOUS_THRESHOLD = 0.50
+SCAM_REPEAT_COUNT = 3
+SCAM_REPEAT_WINDOW_SEC = 10 * 60
+SCAM_REPEAT_MIN_CHARS = 10  # "10 belgidan kam bo'lmagan"
+
+# Weighted features (default, CTO recommendation).
+SCAM_WEIGHTS = {
+    # known-bad domen/URL topilsa
+    "bad_domain": 0.50,
+    # DM / "pishi v ls" kabi chaqiriqlar
+    "dm_ls": 0.20,
+    # gambling / yutqazish/выиграл
+    "gambling": 0.30,
+    # 18+/17+ hint
+    "18plus_hint": 0.25,
+    # курьер/доставка/поиск
+    "delivery": 0.20,
+}
+
+# Hozirgi @scammer namunalaridan (global "known-bad").
+_SCAM_BAD_DOMAIN_PATTERNS = [
+    # baccarat.great-site.net
+    re.compile(r"(?i)\bbaccarat\.great-site\.net\b"),
+    # great-site.net umumiy
+    re.compile(r"(?i)\bgreat-site\.net\b"),
+    # t.me/tonplay
+    re.compile(r"(?i)\bt\.me/tonplay\b"),
+]
+
+_SCAM_DM_PATTERNS = [
+    re.compile(r"(?i)\bпиши\s*в\s*лс\b"),
+    re.compile(r"(?i)\bпиши\s*в\s*личк(у|е)\b"),
+    re.compile(r"(?i)\bв\s*лс\b"),
+    re.compile(r"(?i)\bв\s*личку\b"),
+    re.compile(r"(?i)\bз(а)?п(и)?ш(и|ите)\s*в\s*лс\b"),
+]
+
+_SCAM_18PLUS_PATTERNS = [
+    re.compile(r"(?i)\b(18\+|17\+)\b"),
+    re.compile(r"(?i)\b18\s*г\.\b"),  # noaniq, lekin ba'zan "От 18+" kabi bo'ladi
+    re.compile(r"(?i)\bporn(o|о)?\b"),
+    re.compile(r"(?i)\bnsfw\b"),
+]
+
+_SCAM_GAMBLING_PATTERNS = [
+    re.compile(r"(?i)\bbaccarat\b"),
+    re.compile(r"(?i)\bлотере(я|и)\b"),
+    re.compile(r"(?i)\bвыиграл(и|/)?\b"),
+    re.compile(r"(?i)\bвыигра(л|ла|ем)\b"),
+    re.compile(r"(?i)\b250\s*k\b", re.IGNORECASE),
+    re.compile(r"(?i)\bиграю\s*туг\b"),
+]
+
+_SCAM_DELIVERY_PATTERNS = [
+    re.compile(r"(?i)\bкурьер(ы|а|ов|ов)?\b"),
+    re.compile(r"(?i)\bдостав(ка|ить|ки)\b"),
+    re.compile(r"(?i)\bпoиcк\b"),
+    re.compile(r"(?i)\bпоис(к|кa|кi)\b"),
+    re.compile(r"(?i)\bперевез(ти|ем|ем)\b"),
+    re.compile(r"(?i)\bпереезд\b"),
+]
+
+
+def _extract_text_for_scam(msg) -> str:
+    # Tekst bo'lmasa caption ham bo'lishi mumkin.
+    return (msg.text or msg.caption or "").strip()
+
+
+def _extract_links_blob(text: str) -> str:
+    # Skor uchun: oddiy regex bilan topib, barchasini bitta blob qilib qaytaramiz.
+    urls = re.findall(r"(https?://\S+|www\.\S+)", text or "", flags=re.IGNORECASE)
+    return " ".join(urls)
+
+
+def _fingerprint(text: str, max_len: int = 120) -> str:
+    t = (text or "").lower()
+    # Url/linklarni olib tashlaymiz, raqamlar/bo'shliqlarni umumiylashtiramiz.
+    t = re.sub(r"https?://\S+|www\.\S+", "", t)
+    t = re.sub(r"\d+", "#", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    t = t[:max_len]
+    return hashlib.sha1(t.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def scam_score_and_hits(text: str) -> tuple[float, list[str]]:
+    hits: list[str] = []
+    s = 0.0
+
+    if not text:
+        return 0.0, hits
+
+    links_blob = _extract_links_blob(text)
+    all_blob = text + " " + links_blob
+
+    # bad_domain
+    for p in _SCAM_BAD_DOMAIN_PATTERNS:
+        if p.search(all_blob):
+            s += SCAM_WEIGHTS["bad_domain"]
+            hits.append("bad_domain")
+            break
+
+    # dm_ls
+    for p in _SCAM_DM_PATTERNS:
+        if p.search(all_blob):
+            s += SCAM_WEIGHTS["dm_ls"]
+            hits.append("dm_ls")
+            break
+
+    # 18plus / adult hint
+    for p in _SCAM_18PLUS_PATTERNS:
+        if p.search(all_blob):
+            s += SCAM_WEIGHTS["18plus_hint"]
+            hits.append("18plus_hint")
+            break
+
+    # gambling
+    for p in _SCAM_GAMBLING_PATTERNS:
+        if p.search(all_blob):
+            s += SCAM_WEIGHTS["gambling"]
+            hits.append("gambling")
+            break
+
+    # delivery
+    for p in _SCAM_DELIVERY_PATTERNS:
+        if p.search(all_blob):
+            s += SCAM_WEIGHTS["delivery"]
+            hits.append("delivery")
+            break
+
+    return s, hits
+
 _DET = None
 ADMINS: set[int] = set()
 
@@ -95,6 +235,31 @@ def db_init():
     c.execute("CREATE INDEX IF NOT EXISTS ix_membership ON membership(chat_id, ts)")
     for k, v in DEFAULTS.items():
         c.execute("INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)", (k, float(v)))
+
+    # Initial bootstrap uchun (to'liq dinamikda keyin DB boshqaradi).
+    # Agar env bo'sh bo'lsa, existing DB qiymatlarini qoldiramiz.
+    if TARGET_CHAT_ID:
+        c.execute(
+            "INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)",
+            ("target_chat_id", float(int(TARGET_CHAT_ID))),
+        )
+    if LOG_CHANNEL_ID:
+        c.execute(
+            "INSERT OR IGNORE INTO settings(k,v) VALUES(?,?)",
+            ("log_channel_id", float(int(LOG_CHANNEL_ID))),
+        )
+
+    # Guruh bo'yicha dinamik sozlamalar (threshold va h.k.)
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS group_settings("
+        "chat_id INTEGER, k TEXT, v REAL, PRIMARY KEY(chat_id,k))"
+    )
+
+    # Scammer anti-spam: o‘xshash matn fingerprint (fp) bo‘yicha 10m ichida son.
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS scam_messages("
+        "chat_id INTEGER, user_id INTEGER, ts INTEGER, fp TEXT)"
+    )
     c.commit()
     c.close()
 
@@ -109,6 +274,33 @@ def get(k: str) -> float:
 def setv(k, v):
     c = db()
     c.execute("INSERT OR REPLACE INTO settings(k,v) VALUES(?,?)", (k, float(v)))
+    c.commit()
+    c.close()
+
+
+def get_int(k: str) -> int:
+    return int(round(get(k)))
+
+
+def get_group(cid: int, k: str) -> float:
+    c = db()
+    r = c.execute(
+        "SELECT v FROM group_settings WHERE chat_id=? AND k=?",
+        (cid, k),
+    ).fetchone()
+    c.close()
+    # DEFAULTS yo‘q bo‘lsa, qiymat bermaymiz.
+    if r:
+        return float(r[0])
+    return float(DEFAULTS[k])
+
+
+def set_group(cid: int, k: str, v):
+    c = db()
+    c.execute(
+        "INSERT OR REPLACE INTO group_settings(chat_id,k,v) VALUES(?,?,?)",
+        (cid, k, float(v)),
+    )
     c.commit()
     c.close()
 
@@ -186,7 +378,7 @@ def refresh_enabled():
 
 
 # ----------------------- Aniqlash -----------------------
-def score_image(path):
+def score_image(path, cid: int):
     dets = detector().detect(path) or []
 
     def cl(d):
@@ -197,17 +389,18 @@ def score_image(path):
 
     expl = [d for d in dets if cl(d) in EXPLICIT]
     s = max([sc(d) for d in expl], default=0.0)
-    thr = get("threshold")
+    thr = get_group(cid, "threshold")
     labels = sorted({cl(d) for d in expl if sc(d) >= thr})
     return s, labels
 
 
-def score_video(path, frames):
+def score_video(path, frames, cid: int):
     tmp = tempfile.mkdtemp(prefix="mod_")
     try:
         subprocess.run(
             [
                 "ffmpeg",
+                # ffmpeg ikkilik nomi deploy muhitiga qarab o'zgarishi mumkin
                 "-y",
                 "-i",
                 path,
@@ -222,7 +415,7 @@ def score_video(path, frames):
         )
         best, lab = 0.0, []
         for f in sorted(glob.glob(os.path.join(tmp, "*.jpg"))):
-            s, lbl = score_image(f)
+            s, lbl = score_image(f, cid)
             if s > best:
                 best, lab = s, lbl
         return best, lab
@@ -251,7 +444,7 @@ def mention(u):
 
 async def logmsg(text):
     try:
-        await app.send_message(LOG_CHANNEL, text, disable_web_page_preview=True)
+        await app.send_message(get_int("log_channel_id"), text, disable_web_page_preview=True)
     except Exception as e:
         print("log xato:", e, flush=True)
 
@@ -320,11 +513,20 @@ async def addhere_cmd(client, message):
 async def act_ban(message, u, s, labels, is_video):
     kind = "video" if is_video else "rasm"
     detail = f"NSFW {kind} | skor {s:.2f} | {', '.join(labels) or '-'}"
+    await act_ban_custom(
+        message,
+        u,
+        detail=detail,
+        chat_text=f"🚫 {mention(u)} 18+ NSFW kontent aniqlandi! Xabar o‘chirildi va ban qilindi.",
+    )
+
+
+async def act_ban_custom(message, u, detail: str, chat_text: str):
+    """Ban qilish uchun umumiy funksiya (NSFW/scam uchun)."""
     try:
         try:
             await message.delete()
         except Exception:
-            # Media o'chirilmasa ham ban qilishni davom ettiramiz.
             pass
         await app.ban_chat_member(message.chat.id, u.id)
         stat_inc("banned")
@@ -335,11 +537,10 @@ async def act_ban(message, u, s, labels, is_video):
         )
         c.commit()
         c.close()
-        await app.send_message(
-            message.chat.id,
-            f"🚫 {mention(u)} qoidabuzarlik uchun o'chirildi va chetlatildi.",
+        await app.send_message(message.chat.id, chat_text)
+        await logmsg(
+            f"🔴 BAN: {mention(u)} (id <code>{u.id}</code>)\n{detail}"
         )
-        await logmsg(f"🔴 BAN: {mention(u)} (id <code>{u.id}</code>)\n{detail}")
     except Exception as e:
         await logmsg(f"❌ ban xato {u.id}: {e}")
 
@@ -357,22 +558,115 @@ async def act_suspicious(message, u, s, is_video):
     )
 
 
+async def act_scam_suspicious(message, u, scam_score: float, hits: list[str]):
+    stat_inc("suspicious")
+    try:
+        await message.delete()
+    except Exception:
+        pass
+    await logmsg(
+        f"🟠 SHUBHALI SCAM (skor {scam_score:.2f}) hits={hits} — xabar o‘chirildi, BAN YO‘Q. "
+        f"{mention(u)} (id <code>{u.id}</code>)."
+    )
+
+
+async def act_scam_repeat_warn(
+    message,
+    u,
+    scam_score: float,
+    hits: list[str],
+    reason: str,
+):
+    """Bir xil scam xabarini qayta-qayta yuborgan uchun ogohlantirish."""
+    stat_inc("suspicious")
+    try:
+        await message.delete()
+    except Exception:
+        pass
+    await app.send_message(
+        message.chat.id,
+        f"⚠️ {mention(u)} bir xil shubhali xabarni takrorlamang. Ogohlantirildingiz."
+        f" (reason: {reason})",
+    )
+    await logmsg(
+        f"🟡 SCAM-REPEAT WARN (skor {scam_score:.2f}) hits={hits} reason={reason} "
+        f"{mention(u)} (id <code>{u.id}</code>)."
+    )
+
+
 # ----------------------- Xabar tinglovchi -----------------------
 async def on_message(client, message):
     try:
+        cid = message.chat.id if message.chat else None
         u = message.from_user
         if not u:
+            return
+        if cid is None:
             return
         if u.id in ADMINS or u.id in wl_all():
             return
         st = message.sticker
-        # Faqat rasm va video skaner qilinadi.
         # Stickerlarni (static ham, video ham) to'liq skip qilamiz — false positive ko'paygan.
         if st:
             return
-        is_video = bool(
-            message.video or message.animation or message.video_note
-        )
+
+        # --------- Scammer pipeline (text + links) ----------
+        scam_text = _extract_text_for_scam(message)
+        scam_score, scam_hits = scam_score_and_hits(scam_text)
+        scam_action = 0  # 0=none, 1=suspicious, 2=ban
+        scam_reason = ""
+        scam_fp = _fingerprint(scam_text)
+
+        scam_repeat_warn = False
+
+        if scam_text:
+            # CTO-sifatida “tez ban”: indikatorlar soni >=2 bo‘lsa darhol ban.
+            # Sizning qaroringiz:
+            #  - hits >= 1: faqat delete
+            #  - hits >= 2: delete + ban
+            if len(scam_hits) >= 1:
+                scam_action = 1
+                scam_reason = f"hits:{scam_hits}"
+            if len(scam_hits) >= 2:
+                scam_action = 2
+                scam_reason = f"hits:{scam_hits}"
+
+            c = db()
+            now = int(time.time())
+            window_ts = now - SCAM_REPEAT_WINDOW_SEC
+            c.execute(
+                "INSERT INTO scam_messages(chat_id,user_id,ts,fp) VALUES(?,?,?,?)",
+                (cid, u.id, now, scam_fp),
+            )
+            rep = c.execute(
+                "SELECT COUNT(*) FROM scam_messages WHERE chat_id=? AND user_id=? AND fp=? AND ts>=?",
+                (cid, u.id, scam_fp, window_ts),
+            ).fetchone()[0]
+            c.commit()
+            c.close()
+            # Repeat qoidasi (ban emas, faqat warn):
+            # - oxirgi 10 daqiqa ichida
+            # - bir xil fingerprint (fp) bo'yicha
+            # - matn kamida 10 belgi
+            # - "3 martadan ko'p" => rep >= 4
+            if (
+                scam_action != 2
+                and len(scam_text) >= SCAM_REPEAT_MIN_CHARS
+                and rep > SCAM_REPEAT_COUNT
+            ):
+                scam_repeat_warn = True
+                scam_action = max(scam_action, 1)
+                scam_reason = f"repeat_warn:{rep} in {SCAM_REPEAT_WINDOW_SEC}s"
+
+            if scam_action != 2 and scam_score >= SCAM_BAN_THRESHOLD:
+                scam_action = 2
+                scam_reason = f"score:{scam_score:.2f} hits:{scam_hits}"
+            elif scam_action != 2 and scam_score >= SCAM_SUSPICIOUS_THRESHOLD:
+                scam_action = 1
+                scam_reason = f"score:{scam_score:.2f} hits:{scam_hits}"
+
+        # --------- NSFW pipeline (media) ----------
+        is_video = bool(message.video or message.animation or message.video_note)
         is_media = bool(
             message.photo
             or is_video
@@ -381,26 +675,78 @@ async def on_message(client, message):
                 and (message.document.mime_type or "").startswith(("image/", "video/"))
             )
         )
-        if not is_media:
-            return
-        if is_video and not int(get("check_video")):
-            return
-        tmp = tempfile.mkdtemp(prefix="modmsg_")
-        try:
-            path = await message.download(file_name=os.path.join(tmp, "m"))
-            if not path:
-                return
-            stat_inc("scanned")
-            if is_video:
-                s, labels = score_video(path, get("video_frames"))
+
+        nsfw_action = 0  # 0=none, 1=suspicious, 2=ban
+        nsfw_score = 0.0
+        nsfw_labels = []
+        nsfw_is_video = False
+
+        if is_media:
+            check_video = int(get_group(cid, "check_video"))
+            threshold = float(get_group(cid, "threshold"))
+            suspicious_low = float(get_group(cid, "suspicious_low"))
+            frames = int(get_group(cid, "video_frames"))
+
+            if not (not is_video or check_video):
+                nsfw_action = 0
             else:
-                s, labels = score_image(path)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        if s >= get("threshold"):
-            await act_ban(message, u, s, labels, is_video)
-        elif s >= get("suspicious_low"):
-            await act_suspicious(message, u, s, is_video)
+                tmp = tempfile.mkdtemp(prefix="modmsg_")
+                try:
+                    path = await message.download(file_name=os.path.join(tmp, "m"))
+                    if not path:
+                        return
+                    stat_inc("scanned")
+                    if is_video:
+                        nsfw_score, nsfw_labels = score_video(path, frames, cid)
+                        nsfw_is_video = True
+                    else:
+                        nsfw_score, nsfw_labels = score_image(path, cid)
+                        nsfw_is_video = False
+                finally:
+                    shutil.rmtree(tmp, ignore_errors=True)
+
+                if nsfw_score >= threshold:
+                    nsfw_action = 2
+                elif nsfw_score >= suspicious_low:
+                    nsfw_action = 1
+
+        # --------- Final decision (max strict) ----------
+        if max(scam_action, nsfw_action) == 2:
+            if nsfw_action == 2:
+                # NSFW ban matni (siz tanlagan)
+                kind = "video" if nsfw_is_video else "rasm"
+                detail = (
+                    f"NSFW {kind} | skor {nsfw_score:.2f} | "
+                    f"{', '.join(nsfw_labels) or '-'}"
+                )
+                if scam_action == 2:
+                    detail += f"\nSCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
+                await act_ban_custom(
+                    message,
+                    u,
+                    detail=detail,
+                    chat_text=f"🚫 {mention(u)} 18+ NSFW kontent aniqlandi! Xabar o‘chirildi va ban qilindi.",
+                )
+            else:
+                # Scammer ban matni
+                detail = (
+                    f"SCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
+                )
+                await act_ban_custom(
+                    message,
+                    u,
+                    detail=detail,
+                    chat_text=f"🚫 {mention(u)} shubhali scam kontent aniqlangani uchun xabar o‘chirildi va ban qilindi.",
+                )
+        elif max(scam_action, nsfw_action) == 1:
+            # Delete qilamiz; ban qilmaymiz.
+            if nsfw_action == 1:
+                await act_suspicious(message, u, nsfw_score, nsfw_is_video)
+            elif scam_action == 1:
+                if scam_repeat_warn:
+                    await act_scam_repeat_warn(message, u, scam_score, scam_hits, scam_reason)
+                else:
+                    await act_scam_suspicious(message, u, scam_score, scam_hits)
     except Exception as e:
         print("on_message xato:", type(e).__name__, e, flush=True)
 
@@ -418,6 +764,9 @@ async def cmd(client, message):
     c = parts[0].lower().lstrip("/").split("@")[0]
     arg = parts[1] if len(parts) > 1 else None
     try:
+        cid = message.chat.id if message.chat else None
+        if cid is None:
+            return
         if c == "modhelp":
             await message.reply(
                 "🤖 <b>Moderatsiya buyruqlari</b>\n\n"
@@ -429,20 +778,33 @@ async def cmd(client, message):
                 "/unmute — jimlikdan chiqarish\n"
                 "/warn [sabab] — ogohlantirish (N marta → ban)\n\n"
                 "<b>Sozlamalar</b>:\n"
-                "/threshold &lt;0-1&gt; · /frames &lt;n&gt; · /video on|off\n"
+                "/threshold &lt;0-1&gt; · /suspicious_low &lt;0-1&gt;\n"
+                "/frames &lt;n&gt; · /video on|off · /warn_limit &lt;n&gt;\n"
                 "/whitelist &lt;id&gt; · /modstats\n\n"
                 "<b>Analitika</b>: /stats — guruh statistikasi + grafik\n\n"
                 "<b>Guruhlar</b>: /addhere · /delhere · /groups"
             )
         elif c == "threshold" and arg:
-            setv("threshold", max(0.0, min(1.0, float(arg))))
-            await message.reply(f"✅ threshold = {get('threshold')}")
+            set_group(cid, "threshold", max(0.0, min(1.0, float(arg))))
+            await message.reply(f"✅ threshold({cid}) = {get_group(cid,'threshold')}")
+        elif c == "suspicious_low" and arg:
+            set_group(cid, "suspicious_low", max(0.0, min(1.0, float(arg))))
+            await message.reply(
+                f"✅ suspicious_low({cid}) = {get_group(cid,'suspicious_low')}"
+            )
         elif c == "frames" and arg:
-            setv("video_frames", int(arg))
-            await message.reply(f"✅ video_frames = {int(get('video_frames'))}")
+            set_group(cid, "video_frames", int(arg))
+            await message.reply(
+                f"✅ video_frames({cid}) = {int(get_group(cid,'video_frames'))}"
+            )
         elif c == "video" and arg:
-            setv("check_video", 1 if arg.lower() == "on" else 0)
-            await message.reply(f"✅ check_video = {arg.lower()}")
+            set_group(cid, "check_video", 1 if arg.lower() == "on" else 0)
+            await message.reply(f"✅ check_video({cid}) = {arg.lower()}")
+        elif c == "warn_limit" and arg:
+            set_group(cid, "warn_limit", int(arg))
+            await message.reply(
+                f"✅ warn_limit({cid}) = {int(get_group(cid,'warn_limit'))}"
+            )
         elif c == "whitelist" and arg:
             wl_add(int(arg))
             await message.reply(f"✅ whitelist + {arg}")
@@ -451,8 +813,8 @@ async def cmd(client, message):
                 f"📊 Statistika:\nscanned: {stat_get('scanned')}\nbanned: {stat_get('banned')}\n"
                 f"manual_ban: {stat_get('manual_ban')}\n"
                 f"suspicious: {stat_get('suspicious')}\n"
-                f"— threshold={get('threshold')} frames={int(get('video_frames'))} "
-                f"video={int(get('check_video'))}"
+                f"— threshold={get_group(cid,'threshold')} frames={int(get_group(cid,'video_frames'))} "
+                f"video={int(get_group(cid,'check_video'))}"
             )
         elif c == "groups":
             gs = groups_detail()
@@ -471,8 +833,10 @@ async def cmd(client, message):
 CMDS = [
     "modhelp",
     "threshold",
+    "suspicious_low",
     "frames",
     "video",
+    "warn_limit",
     "whitelist",
     "modstats",
     "groups",
@@ -622,7 +986,7 @@ async def modcmd(client, message):
         elif c == "warn":
             reason = " ".join(extra).strip()
             cnt = warns_inc(chat.id, target.id)
-            limit = int(get("warn_limit"))
+            limit = int(get_group(chat.id, "warn_limit"))
             if cnt >= limit:
                 warns_reset(chat.id, target.id)
                 await app.ban_chat_member(chat.id, target.id)
@@ -916,7 +1280,7 @@ async def stats_cmd(client, message):
 async def main(check=False):
     db_init()
     if not groups_all():
-        group_add(TARGET, "(initial)")
+        group_add(get_int("target_chat_id"), "(initial)")
     refresh_enabled()
     await app.start()
     me = await app.get_me()
