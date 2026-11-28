@@ -1,4 +1,4 @@
-kurigram==2.2.23
+kurigram==2.2.28
 tgcrypto
 nudenet
 onnxruntime
