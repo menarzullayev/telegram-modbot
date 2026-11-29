@@ -1,5 +1,5 @@
 kurigram==2.2.28
-tgcrypto
+kuricrypt==0.1.2
 nudenet
 onnxruntime
 pillow
