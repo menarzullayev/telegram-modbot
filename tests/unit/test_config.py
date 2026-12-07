@@ -1,13 +1,14 @@
-"""Smoke tests for config.py (PR1 minimum; the legacy script has no tests before this)."""
+"""Smoke tests for telegram_modbot.config."""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-import config
+from telegram_modbot import config
 
 ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src"
 
 
 def test_credentials_come_from_environment() -> None:
@@ -24,9 +25,9 @@ def test_thresholds_are_ordered() -> None:
 def test_refuses_to_start_without_credentials() -> None:
     env = {k: v for k, v in os.environ.items() if not k.startswith("MODBOT_")}
     result = subprocess.run(
-        [sys.executable, "-c", "import config"],
+        [sys.executable, "-c", "import telegram_modbot.config"],
         cwd=ROOT,
-        env=env,
+        env={**env, "PYTHONPATH": str(SRC)},
         capture_output=True,
         text=True,
         check=False,
