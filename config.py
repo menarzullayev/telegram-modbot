@@ -1,8 +1,8 @@
 # Sensitive config for modbot.
 # Secret values are loaded from `.env` (not committed).
 
-import os
 import json
+import os
 
 API_ID = int(os.getenv("MODBOT_API_ID", ""))
 API_HASH = os.getenv("MODBOT_API_HASH", "")
@@ -55,4 +55,3 @@ if not _EXPLICIT_JSON:
     # Fallback: agar env berilmasa, oldingi default allowlist ishlaydi.
     # Bu keyinchalik env bilan to'liq override qilinadi.
     pass
-

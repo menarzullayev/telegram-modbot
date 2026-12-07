@@ -1,7 +1,9 @@
 [project]
 name = "telegram-modbot"
 version = "0.1.0"
-requires-python = ">=3.14"
+description = "NSFW and scam moderation userbot (kurigram)"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "kurigram==2.2.28",
     "kuricrypt==0.1.2",
@@ -12,5 +14,70 @@ dependencies = [
     "matplotlib",
 ]
 
-[tool.uv]
-package = false
+[dependency-groups]
+dev = [
+    "diff-cover==12.0.0",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "telegram_modbot"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "S", "ASYNC", "RUF", "PT", "T20",
+    "DTZ", "TID",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+# Legacy single-file script, moved to src/ with the L3 layout (PR2); codes listed here are its
+# known findings, each fixed there, not silently: Russian/Uzbek user texts and regexes (RUF001-003),
+# CLI prints (T201), long lines, ffmpeg subprocess calls, md5 cache keys and broad excepts.
+"main.py" = [
+    "RUF001", "RUF002", "RUF003", "T201", "E501", "S110", "SIM105", "S603", "S607", "S608",
+    "S108", "S324", "E402", "N806", "ASYNC240", "RUF046",
+]
+"config.py" = ["RUF001", "RUF003"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["config.py", "main.py", "src", "tests"]
+
+# Temporary per-module exception (0007.6): main.py has no annotations yet (181 findings). Removed
+# when the L3 move (PR2) splits it into typed modules.
+[[tool.mypy.overrides]]
+module = ["main"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+warn_return_any = false
+
+# nudenet ships no py.typed marker.
+[[tool.mypy.overrides]]
+module = ["nudenet", "nudenet.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+addopts = "-ra --import-mode=importlib --strict-markers"
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+
+[tool.coverage.run]
+source = ["."]
+branch = true
+omit = ["tests/*", ".venv/*"]

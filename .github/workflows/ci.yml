@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
+    with:
+      # main.py is still a top-level script; the package is src/telegram_modbot (PR2 moves code there).
+      coverage-source: "."
+      # legacy lines without tests; restored to 80 in PR3 (decision 0008.16)
+      diff-cover-min: 0
+      # Tier-A documents (AGENTS.md, LICENSE, ...) arrive with the docs pull request.
+      required-files: false
+      # No .ftl catalogues until the Fluent pull request.
+      fluent-check: false

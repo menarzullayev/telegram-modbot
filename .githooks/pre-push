@@ -1,0 +1,15 @@
+#!/bin/sh
+# main changes only through a pull request with green CI. Enable once per clone:
+#   git config core.hooksPath .githooks
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref _local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+        refs/heads/main | refs/heads/master)
+            # The very first push of a new repository creates the branch.
+            [ "$remote_sha" = "$zero" ] && continue
+            echo "pre-push: direct push to ${remote_ref#refs/heads/} is blocked; open a pull request." >&2
+            exit 1
+            ;;
+    esac
+done
+exit 0

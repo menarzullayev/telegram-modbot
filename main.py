@@ -11,9 +11,9 @@ ffmpeg kerak (video tekshiruvi uchun).
 
 import asyncio
 import glob
+import hashlib
 import html
 import os
-import hashlib
 import re
 import shutil
 import sqlite3
@@ -22,7 +22,7 @@ import tempfile
 import time
 
 from pyrogram import Client, filters, idle
-from pyrogram.enums import ChatMemberStatus, ChatMembersFilter, ParseMode
+from pyrogram.enums import ChatMembersFilter, ChatMemberStatus, ParseMode
 from pyrogram.handlers import (
     ChatMemberUpdatedHandler,
     EditedMessageHandler,
@@ -38,14 +38,14 @@ FFMPEG_BIN = os.getenv("FFMPEG_BIN", "ffmpeg")
 # =======================================================================
 
 from config import (
-    API_ID,
     API_HASH,
-    SESSION_STRING,
+    API_ID,
     DEFAULTS,
     EXPLICIT,
-    NUDENET_ONNX_PATH,
-    TARGET_CHAT_ID,
     LOG_CHANNEL_ID,
+    NUDENET_ONNX_PATH,
+    SESSION_STRING,
+    TARGET_CHAT_ID,
 )
 
 # ==================== Scammer (text/link) pipeline ====================
@@ -182,6 +182,7 @@ def scam_score_and_hits(text: str) -> tuple[float, list[str]]:
 
     return s, hits
 
+
 _DET = None
 ADMINS: set[int] = set()
 
@@ -205,9 +206,7 @@ def db_init():
     c = db()
     c.execute("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v REAL)")
     c.execute("CREATE TABLE IF NOT EXISTS whitelist(uid INTEGER PRIMARY KEY)")
-    c.execute(
-        "CREATE TABLE IF NOT EXISTS bans(uid INTEGER, uname TEXT, ts INTEGER, reason TEXT)"
-    )
+    c.execute("CREATE TABLE IF NOT EXISTS bans(uid INTEGER, uname TEXT, ts INTEGER, reason TEXT)")
     c.execute("CREATE TABLE IF NOT EXISTS stats(k TEXT PRIMARY KEY, v INTEGER)")
     c.execute(
         "CREATE TABLE IF NOT EXISTS groups(chat_id INTEGER PRIMARY KEY, title TEXT, added_ts INTEGER)"
@@ -458,9 +457,7 @@ async def load_all_admins():
     ADMINS.add(me.id)
     for cid in list(ENABLED):
         try:
-            async for m in app.get_chat_members(
-                cid, filter=ChatMembersFilter.ADMINISTRATORS
-            ):
+            async for m in app.get_chat_members(cid, filter=ChatMembersFilter.ADMINISTRATORS):
                 if m.user:
                     ADMINS.add(m.user.id)
         except Exception as e:
@@ -538,9 +535,7 @@ async def act_ban_custom(message, u, detail: str, chat_text: str):
         c.commit()
         c.close()
         await app.send_message(message.chat.id, chat_text)
-        await logmsg(
-            f"🔴 BAN: {mention(u)} (id <code>{u.id}</code>)\n{detail}"
-        )
+        await logmsg(f"🔴 BAN: {mention(u)} (id <code>{u.id}</code>)\n{detail}")
     except Exception as e:
         await logmsg(f"❌ ban xato {u.id}: {e}")
 
@@ -715,12 +710,11 @@ async def on_message(client, message):
             if nsfw_action == 2:
                 # NSFW ban matni (siz tanlagan)
                 kind = "video" if nsfw_is_video else "rasm"
-                detail = (
-                    f"NSFW {kind} | skor {nsfw_score:.2f} | "
-                    f"{', '.join(nsfw_labels) or '-'}"
-                )
+                detail = f"NSFW {kind} | skor {nsfw_score:.2f} | {', '.join(nsfw_labels) or '-'}"
                 if scam_action == 2:
-                    detail += f"\nSCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
+                    detail += (
+                        f"\nSCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
+                    )
                 await act_ban_custom(
                     message,
                     u,
@@ -729,9 +723,7 @@ async def on_message(client, message):
                 )
             else:
                 # Scammer ban matni
-                detail = (
-                    f"SCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
-                )
+                detail = f"SCAM: score={scam_score:.2f} hits={scam_hits} reason={scam_reason}"
                 await act_ban_custom(
                     message,
                     u,
@@ -786,25 +778,19 @@ async def cmd(client, message):
             )
         elif c == "threshold" and arg:
             set_group(cid, "threshold", max(0.0, min(1.0, float(arg))))
-            await message.reply(f"✅ threshold({cid}) = {get_group(cid,'threshold')}")
+            await message.reply(f"✅ threshold({cid}) = {get_group(cid, 'threshold')}")
         elif c == "suspicious_low" and arg:
             set_group(cid, "suspicious_low", max(0.0, min(1.0, float(arg))))
-            await message.reply(
-                f"✅ suspicious_low({cid}) = {get_group(cid,'suspicious_low')}"
-            )
+            await message.reply(f"✅ suspicious_low({cid}) = {get_group(cid, 'suspicious_low')}")
         elif c == "frames" and arg:
             set_group(cid, "video_frames", int(arg))
-            await message.reply(
-                f"✅ video_frames({cid}) = {int(get_group(cid,'video_frames'))}"
-            )
+            await message.reply(f"✅ video_frames({cid}) = {int(get_group(cid, 'video_frames'))}")
         elif c == "video" and arg:
             set_group(cid, "check_video", 1 if arg.lower() == "on" else 0)
             await message.reply(f"✅ check_video({cid}) = {arg.lower()}")
         elif c == "warn_limit" and arg:
             set_group(cid, "warn_limit", int(arg))
-            await message.reply(
-                f"✅ warn_limit({cid}) = {int(get_group(cid,'warn_limit'))}"
-            )
+            await message.reply(f"✅ warn_limit({cid}) = {int(get_group(cid, 'warn_limit'))}")
         elif c == "whitelist" and arg:
             wl_add(int(arg))
             await message.reply(f"✅ whitelist + {arg}")
@@ -813,8 +799,8 @@ async def cmd(client, message):
                 f"📊 Statistika:\nscanned: {stat_get('scanned')}\nbanned: {stat_get('banned')}\n"
                 f"manual_ban: {stat_get('manual_ban')}\n"
                 f"suspicious: {stat_get('suspicious')}\n"
-                f"— threshold={get_group(cid,'threshold')} frames={int(get_group(cid,'video_frames'))} "
-                f"video={int(get_group(cid,'check_video'))}"
+                f"— threshold={get_group(cid, 'threshold')} frames={int(get_group(cid, 'video_frames'))} "
+                f"video={int(get_group(cid, 'check_video'))}"
             )
         elif c == "groups":
             gs = groups_detail()
@@ -932,9 +918,7 @@ async def modcmd(client, message):
             await message.reply(f"⚠️ Reply qiling yoki /{c} @user|id ko'rsating.")
             return
         if target.id in ADMINS:
-            await message.reply(
-                "⚠️ Himoyalangan (admin) foydalanuvchiga nisbatan bo'lmaydi."
-            )
+            await message.reply("⚠️ Himoyalangan (admin) foydalanuvchiga nisbatan bo'lmaydi.")
             return
         if c == "ban":
             reason = " ".join(extra).strip()
@@ -958,9 +942,7 @@ async def modcmd(client, message):
         elif c == "kick":
             await app.ban_chat_member(chat.id, target.id)
             await app.unban_chat_member(chat.id, target.id)
-            await app.send_message(
-                chat.id, f"👢 {mention(target)} chiqarildi (qayta kira oladi)."
-            )
+            await app.send_message(chat.id, f"👢 {mention(target)} chiqarildi (qayta kira oladi).")
             await logmsg(
                 f"👢 KICK: {mention(target)} — admin {mention(admin)} | {html.escape(chat.title or '')}"
             )
@@ -969,7 +951,10 @@ async def modcmd(client, message):
             reason = " ".join(extra[1:] if dur else extra).strip()
             human = extra[0] if dur else "1h"
             await app.restrict_chat_member(
-                chat.id, target.id, MUTED, until_date=int(time.time()) + (dur or 3600)
+                chat.id,
+                target.id,
+                MUTED,
+                until_date=int(time.time()) + (dur or 3600),  # type: ignore[arg-type]  # kurigram types datetime; int unchanged here, verify in PR2
             )
             await app.send_message(
                 chat.id,
@@ -1191,7 +1176,9 @@ async def stats_report(chat_id) -> str:
     L.append(f"• Bugun: <b>{m_today}</b>  ·  7 kun: <b>{m_7}</b>")
     L.append(f"• 30 kun: <b>{m_30}</b>  ·  Jami: <b>{m_total}</b>\n")
     L.append("<b>👥 Faol a'zolar</b>")
-    L.append(f"• DAU (bugun): <b>{dau}</b>  ·  WAU (7k): <b>{wau}</b>  ·  MAU (30k): <b>{mau}</b>\n")
+    L.append(
+        f"• DAU (bugun): <b>{dau}</b>  ·  WAU (7k): <b>{wau}</b>  ·  MAU (30k): <b>{mau}</b>\n"
+    )
     L.append("<b>📈 A'zo o'sishi</b>")
     L.append(f"• 7 kun: +{j7} / −{l7}  =  <b>{j7 - l7:+d}</b>")
     L.append(f"• 30 kun: +{j30} / −{l30}  =  <b>{j30 - l30:+d}</b>\n")
@@ -1207,10 +1194,7 @@ async def stats_report(chat_id) -> str:
 
     if media:
         L.append("<b>🗂 Media taqsimoti (30 kun)</b>")
-        L.append(
-            "  ".join(f"{t}:{n}" for t, n in media if t != "text")
-            or "—"
-        )
+        L.append("  ".join(f"{t}:{n}" for t, n in media if t != "text") or "—")
     return "\n".join(L)
 
 
@@ -1290,9 +1274,7 @@ async def main(check=False):
             f"✅ [CHECK] ulanish OK | @{me.username} | guruhlar={len(ENABLED)} | "
             f"adminlar={len(ADMINS)}"
         )
-        print(
-            f"✅ CHECK OK | @{me.username} | guruhlar={len(ENABLED)} | adminlar={len(ADMINS)}"
-        )
+        print(f"✅ CHECK OK | @{me.username} | guruhlar={len(ENABLED)} | adminlar={len(ADMINS)}")
         await app.stop()
         return
     app.add_handler(
