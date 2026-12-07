@@ -5,7 +5,7 @@ Userbot (kurigram) + NudeNet + SQLite + admin buyruqlar + log-kanal.
 
 ⚠️ MAXFIY: bu faylda token/session bor — OCHIQ joyga (public GitHub) QO'YMANG.
 
-Ishga tushirish:  pip install -r requirements.txt  &&  python main.py
+Ishga tushirish:  uv sync --frozen  &&  uv run python main.py
 ffmpeg kerak (video tekshiruvi uchun).
 """
 

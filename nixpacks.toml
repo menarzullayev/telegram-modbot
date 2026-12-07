@@ -1,6 +1,6 @@
 # Railway / Nixpacks uchun — ffmpeg qo'shadi
 [phases.setup]
-nixPkgs = ["python312", "ffmpeg"]
+nixPkgs = ["...", "ffmpeg"]
 
 [start]
 cmd = "python main.py"

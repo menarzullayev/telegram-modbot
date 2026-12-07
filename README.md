@@ -11,7 +11,8 @@ Tizim avval **faqat log** qiladi (ban yo'q). Aniqlikni log-kanalda kuzating, ish
 
 ## Mahalliy ishga tushirish
 ```bash
-pip install -r requirements.txt          # + ffmpeg (apt install ffmpeg)
+uv sync --frozen                          # + ffmpeg (apt install ffmpeg)
+source .venv/bin/activate
 python main.py --check                    # ulanishni sinash (chiqib ketadi)
 python main.py                            # jonli ishga tushirish (dry-run)
 ```
