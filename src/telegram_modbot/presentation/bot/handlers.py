@@ -8,6 +8,7 @@ from pyrogram import Client
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import ChatMemberUpdated, Message
 
+from telegram_modbot.i18n import t
 from telegram_modbot.infrastructure.database import (
     db,
     ev_log,
@@ -239,8 +240,7 @@ async def on_message(client: Client, message: Message) -> None:
                     message,
                     u,
                     detail=detail,
-                    chat_text=f"🚫 {mention(u)} shubhali scam kontent aniqlangani uchun "
-                    f"xabar o‘chirildi va ban qilindi.",
+                    chat_text=t("ban-scam-chat", user=mention(u)),
                 )
         elif max(scam_action, nsfw_action) == 1:
             # Delete qilamiz; ban qilmaymiz.

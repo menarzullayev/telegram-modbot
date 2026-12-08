@@ -55,3 +55,8 @@ if not _EXPLICIT_JSON:
     # Fallback: agar env berilmasa, oldingi default allowlist ishlaydi.
     # Bu keyinchalik env bilan to'liq override qilinadi.
     pass
+
+# Monitoring (0008.11): both are off when unset. Values are never logged.
+HC_PING_KEY = os.getenv("HC_PING_KEY", "")
+SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")

@@ -1,6 +1,6 @@
 import asyncio
 
-from pyrogram import filters, idle
+from pyrogram import filters
 from pyrogram.handlers import ChatMemberUpdatedHandler, EditedMessageHandler, MessageHandler
 
 from telegram_modbot.infrastructure.database import (
@@ -25,9 +25,11 @@ from telegram_modbot.presentation.bot.handlers import (
     on_message,
     stats_cmd,
 )
+from telegram_modbot.runtime.monitoring import run_until_stopped, start_error_reporting
 
 
 async def main(check: bool = False) -> None:
+    start_error_reporting()
     db_init()
     if not groups_all():
         group_add(get_int("target_chat_id"), "(initial)")
@@ -84,5 +86,5 @@ async def main(check: bool = False) -> None:
         f"✅ ishga tushdi | guruhlar={len(ENABLED)} | adminlar={len(ADMINS)}",
         flush=True,
     )
-    await idle()  # type: ignore[no-untyped-call]
+    await run_until_stopped()
     await app.stop()

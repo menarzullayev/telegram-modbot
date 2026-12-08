@@ -12,6 +12,11 @@ dependencies = [
     "pillow",
     # Analitika grafiklari (/stats). Faqat grafik uchun — lazy import.
     "matplotlib",
+    # Central policy pins (python-constraints.txt): i18n, logs, errors, heartbeat.
+    "aiohttp==3.14.5",
+    "fluent.runtime==0.4.0",
+    "sentry-sdk==3.0.1",
+    "structlog==26.1.0",
 ]
 
 [dependency-groups]

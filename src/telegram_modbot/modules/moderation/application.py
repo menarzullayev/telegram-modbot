@@ -6,6 +6,7 @@ import time
 from pyrogram.enums import ChatMembersFilter
 from pyrogram.types import Message, User
 
+from telegram_modbot.i18n import t
 from telegram_modbot.infrastructure.database import (
     analytics_prune,
     db,
@@ -64,7 +65,7 @@ async def act_ban(message: Message, u: User, s: float, labels: list[str], is_vid
         message,
         u,
         detail=detail,
-        chat_text=f"🚫 {mention(u)} 18+ NSFW kontent aniqlandi! Xabar o‘chirildi va ban qilindi.",
+        chat_text=t("ban-nsfw-chat", user=mention(u)),
     )
 
 
@@ -128,8 +129,7 @@ async def act_scam_repeat_warn(
         await message.delete()
     await app.send_message(
         known_id(message.chat.id),
-        f"⚠️ {mention(u)} bir xil shubhali xabarni takrorlamang. Ogohlantirildingiz."
-        f" (reason: {reason})",
+        t("warn-repeat-chat", user=mention(u), reason=reason),
     )
     await logmsg(
         f"🟡 SCAM-REPEAT WARN (skor {scam_score:.2f}) hits={hits} reason={reason} "
