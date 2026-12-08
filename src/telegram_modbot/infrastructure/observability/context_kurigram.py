@@ -28,7 +28,7 @@ def _update_ids(update: Any) -> dict[str, Any]:
 
 
 def log_context[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
-    """Wrap a handler `(client, update, ...)`: context ids and handler name bound for its duration."""
+    """Wrap a handler `(client, update, ...)`: bind its ids and name for the call."""
 
     @functools.wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
