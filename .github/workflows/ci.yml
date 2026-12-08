@@ -10,12 +10,11 @@ permissions:
 
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.2
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.2.1
     with:
       import-linter: true
       deptry: true
       complexity-report: true
-      # shortcut: license-allowlist is off, outside the 0008.23 list:
-      # numpy (0BSD, Zlib, CC0-1.0), pillow (MIT-CMU); turn on after the owner's decision.
+      license-allowlist: true
       docker-check: true
       coverage-source: "src"
