@@ -120,4 +120,8 @@ known_first_party = ["telegram_modbot"]
 DEP002 = [
     "kuricrypt",  # Kurigram loads it as its crypto backend
     "onnxruntime",  # inference backend of nudenet
+    "aiosqlite",  # loaded by name from DATABASE_URL (0008.43)
+    "asyncpg",  # loaded by name from DATABASE_URL (0008.43)
+    "asyncmy",  # loaded by name from DATABASE_URL (0008.43)
+    "cryptography",  # asyncmy MySQL auth (caching_sha2_password); without it the MySQL leg fails
 ]
