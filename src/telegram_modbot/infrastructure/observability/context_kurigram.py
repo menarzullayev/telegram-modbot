@@ -37,7 +37,9 @@ def log_context(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         update = args[1] if len(args) > 1 else None
         structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(handler=f"{func.__module__}.{func.__qualname__}", **_update_ids(update))
+        structlog.contextvars.bind_contextvars(
+            handler=f"{func.__module__}.{func.__qualname__}", **_update_ids(update)
+        )
         try:
             return await func(*args, **kwargs)
         finally:

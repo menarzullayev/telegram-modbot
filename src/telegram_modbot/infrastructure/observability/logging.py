@@ -60,7 +60,9 @@ def mask(value: Any) -> Any:
     return value
 
 
-def redact_processor(_logger: Any, _method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
+def redact_processor(
+    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
     """structlog processor: mask secrets in every field of the event, the message included."""
     return {k: MASK if is_secret_key(str(k)) else mask(v) for k, v in event_dict.items()}
 
@@ -75,14 +77,18 @@ def _shared_processors() -> list[structlog.typing.Processor]:
     ]
 
 
-def configure_logging(level: str = "INFO", *, log_format: str | None = None, stream: TextIO | None = None) -> None:
+def configure_logging(
+    level: str = "INFO", *, log_format: str | None = None, stream: TextIO | None = None
+) -> None:
     """Route structlog and stdlib logging through one redacting chain to `stream` (stdout by default)."""
     fmt = (log_format or os.environ.get("LOG_FORMAT") or "json").lower()
     if fmt not in LOG_FORMATS:
         msg = f"LOG_FORMAT must be one of {LOG_FORMATS}, got {fmt!r}"
         raise ValueError(msg)
     renderer: structlog.typing.Processor = (
-        structlog.processors.JSONRenderer() if fmt == "json" else structlog.dev.ConsoleRenderer(colors=False)
+        structlog.processors.JSONRenderer()
+        if fmt == "json"
+        else structlog.dev.ConsoleRenderer(colors=False)
     )
     structlog.configure(
         processors=[

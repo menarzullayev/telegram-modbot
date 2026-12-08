@@ -42,7 +42,9 @@ def test_structlog_line_is_json_with_required_keys(buf: io.StringIO) -> None:
 
 
 def test_stdlib_line_goes_through_the_same_chain(buf: io.StringIO) -> None:
-    logging.getLogger("aiogram.dispatcher").warning("polling %s", "stopped", extra={"api_key": FAKE_SECRET})
+    logging.getLogger("aiogram.dispatcher").warning(
+        "polling %s", "stopped", extra={"api_key": FAKE_SECRET}
+    )
     (line,) = lines(buf)
     assert line["event"] == "polling stopped"
     assert line["level"] == "warning"
@@ -114,7 +116,9 @@ def test_kurigram_wrapper_binds_ids_and_handler() -> None:
         seen.update(structlog.contextvars.get_contextvars())
         return "ok"
 
-    query = SimpleNamespace(id=3, from_user=SimpleNamespace(id=7), message=SimpleNamespace(chat=SimpleNamespace(id=9)))
+    query = SimpleNamespace(
+        id=3, from_user=SimpleNamespace(id=7), message=SimpleNamespace(chat=SimpleNamespace(id=9))
+    )
     assert asyncio.run(on_callback(object(), query)) == "ok"
     assert (seen["update_id"], seen["user_id"], seen["chat_id"]) == (3, 7, 9)
     assert seen["handler"].endswith("on_callback")
