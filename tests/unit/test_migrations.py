@@ -11,7 +11,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
-from telegram_modbot.infrastructure import database
+from telegram_modbot.infrastructure import database, schema
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -124,4 +124,4 @@ def test_migration_round_trip_on_configured_engine(alembic_cfg: Config, url: str
             return set(await conn.run_sync(lambda c: inspect(c).get_table_names()))
 
     names = asyncio.run(table_names())
-    assert set(database.metadata.tables) <= names
+    assert set(schema.metadata.tables) <= names

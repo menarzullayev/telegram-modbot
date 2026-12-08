@@ -18,13 +18,13 @@ import pytest
 from sqlalchemy import inspect, select
 
 from telegram_modbot.config import DEFAULTS
-from telegram_modbot.infrastructure import database
+from telegram_modbot.infrastructure import database, schema
 from telegram_modbot.infrastructure.state import ENABLED
 
 
 async def _reset_schema() -> None:
     async with database._engine().begin() as conn:
-        await conn.run_sync(database.metadata.drop_all)
+        await conn.run_sync(schema.metadata.drop_all)
     await database.db_init()
 
 
@@ -162,7 +162,7 @@ def test_day_of_uses_local_calendar_day() -> None:
 
 @_sync
 async def test_event_log_writes_raw_row_and_daily_counter(moddb: str) -> None:
-    from telegram_modbot.infrastructure.database import daily, events
+    from telegram_modbot.infrastructure.schema import daily, events
 
     now = int(time.time())
     await database.ev_log(-1001, 5, now, "text", 12)
@@ -180,7 +180,7 @@ async def test_event_log_writes_raw_row_and_daily_counter(moddb: str) -> None:
 
 @_sync
 async def test_analytics_prune_drops_old_events_but_keeps_daily(moddb: str) -> None:
-    from telegram_modbot.infrastructure.database import daily, events
+    from telegram_modbot.infrastructure.schema import daily, events
 
     old = int(time.time()) - 91 * 86400
     recent = int(time.time())
@@ -195,7 +195,7 @@ async def test_analytics_prune_drops_old_events_but_keeps_daily(moddb: str) -> N
 
 @_sync
 async def test_run_select_returns_rows_for_raw_statement(moddb: str) -> None:
-    from telegram_modbot.infrastructure.database import whitelist
+    from telegram_modbot.infrastructure.schema import whitelist
 
     await database.wl_add(1)
     await database.wl_add(2)
