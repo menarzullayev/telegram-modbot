@@ -75,6 +75,9 @@ addopts = "-ra --import-mode=importlib --strict-markers"
 testpaths = ["tests"]
 pythonpath = [".", "src", "tests"]
 
+[tool.tg-standard]
+logging = "telegram_modbot.infrastructure.observability.logging:configure_logging"
+
 [tool.coverage.run]
 source = ["src"]
 branch = true

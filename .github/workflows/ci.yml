@@ -10,12 +10,13 @@ permissions:
 
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.8
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.9
     with:
       import-linter: true
       alembic-roundtrip: true
       db-matrix: true
       deptry: true
+      logging-smoke-required: true
       complexity-report: true
       license-allowlist: true
       docker-check: true

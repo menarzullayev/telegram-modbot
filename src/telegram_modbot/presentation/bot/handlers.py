@@ -27,6 +27,7 @@ from telegram_modbot.infrastructure.database import (
     wl_all,
 )
 from telegram_modbot.infrastructure.nudenet import score_image, score_video
+from telegram_modbot.infrastructure.observability.context_kurigram import log_context
 from telegram_modbot.infrastructure.state import ADMINS, ENABLED
 from telegram_modbot.infrastructure.telegram import app, known_id
 from telegram_modbot.modules.analytics.application import (
@@ -59,6 +60,7 @@ from telegram_modbot.modules.scam.domain import (
 )
 
 
+@log_context
 async def addhere_cmd(client: Client, message: Message) -> None:
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")
@@ -95,6 +97,7 @@ async def addhere_cmd(client: Client, message: Message) -> None:
 
 
 # ----------------------- Xabar tinglovchi -----------------------
+@log_context
 async def on_message(client: Client, message: Message) -> None:
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")
@@ -245,6 +248,7 @@ async def on_message(client: Client, message: Message) -> None:
         print("on_message xato:", type(e).__name__, e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
 
+@log_context
 async def cmd(client: Client, message: Message) -> None:
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")
@@ -322,6 +326,7 @@ async def cmd(client: Client, message: Message) -> None:
         await message.reply(f"xato: {e}")
 
 
+@log_context
 async def modcmd(client: Client, message: Message) -> None:
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")
@@ -418,6 +423,7 @@ async def modcmd(client: Client, message: Message) -> None:
         await message.reply(f"xato: {e}")
 
 
+@log_context
 async def on_activity(client: Client, message: Message) -> None:
     """Har bir xabarni metadata sifatida yozadi (admin/whitelist ham — bu faollik)."""
     if message.chat is None:
@@ -435,6 +441,7 @@ async def on_activity(client: Client, message: Message) -> None:
         print("activity xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
 
+@log_context
 async def on_member(client: Client, cmu: ChatMemberUpdated) -> None:
     """A'zo kelishi/ketishini yozadi (ChatMemberUpdated)."""
     if cmu.chat is None:
@@ -454,6 +461,7 @@ async def on_member(client: Client, cmu: ChatMemberUpdated) -> None:
         print("member xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
 
+@log_context
 async def stats_cmd(client: Client, message: Message) -> None:
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")

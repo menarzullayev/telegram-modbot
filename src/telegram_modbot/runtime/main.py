@@ -11,6 +11,7 @@ from telegram_modbot.infrastructure.database import (
     groups_all,
     refresh_enabled,
 )
+from telegram_modbot.infrastructure.observability.logging import configure_logging
 from telegram_modbot.infrastructure.state import _BG_TASKS, ADMINS, ENABLED
 from telegram_modbot.infrastructure.telegram import app
 from telegram_modbot.modules.moderation.application import load_all_admins, logmsg, periodic_refresh
@@ -29,6 +30,7 @@ from telegram_modbot.runtime.monitoring import run_until_stopped, start_error_re
 
 
 async def main(check: bool = False) -> None:
+    configure_logging()
     start_error_reporting()
     await db_init()
     if not await groups_all():

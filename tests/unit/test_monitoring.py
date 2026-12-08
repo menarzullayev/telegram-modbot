@@ -76,6 +76,8 @@ def started(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeStartApp, list[str]]:
         handed.append("run_until_stopped")
 
     # A known group skips the first-run bootstrap, which needs the target_chat_id setting.
+    # Tables come from db_init: pytest-randomly may run this test before any other DB test.
+    _run(database.db_init())
     _run(group_add(-1001, "test group"))
     monkeypatch.setattr(main_mod, "app", app)
     monkeypatch.setattr(main_mod, "load_all_admins", no_admins)
