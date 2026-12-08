@@ -130,3 +130,8 @@ DEP002 = [
     "asyncmy",  # loaded by name from DATABASE_URL (0008.43)
     "cryptography",  # asyncmy MySQL auth (caching_sha2_password); without it the MySQL leg fails
 ]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_untyped_calls = false
