@@ -24,12 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from telegram_modbot.config import DEFAULTS, LOG_CHANNEL_ID, TARGET_CHAT_ID
 from telegram_modbot.infrastructure.schema import (
     bans,
-    daily,
     database_url,
-    events,
     group_settings,
     groups,
-    membership,
     metadata,
     scam_messages,
     settings,
@@ -37,6 +34,9 @@ from telegram_modbot.infrastructure.schema import (
     warns,
     whitelist,
 )
+from telegram_modbot.infrastructure.schema import daily as daily
+from telegram_modbot.infrastructure.schema import events as events
+from telegram_modbot.infrastructure.schema import membership as membership
 from telegram_modbot.infrastructure.state import ENABLED
 
 # ----------------------- Engine -----------------------

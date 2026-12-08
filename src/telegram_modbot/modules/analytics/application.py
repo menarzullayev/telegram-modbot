@@ -8,14 +8,12 @@ from pyrogram.types import ChatMember, Message
 from sqlalchemy import desc, distinct, func, select
 
 from telegram_modbot.infrastructure.database import (
+    daily,
     day_of,
     event_hours,
-    run_select,
-)
-from telegram_modbot.infrastructure.schema import (
-    daily,
     events,
     membership,
+    run_select,
 )
 from telegram_modbot.infrastructure.telegram import app
 from telegram_modbot.modules.moderation.domain import GONE_STATUS
