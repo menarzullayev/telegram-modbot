@@ -9,9 +9,10 @@ call `configure_logging()` once at the entry point, and declare it for the CI sm
 What it guarantees:
 * one JSON object per line on stdout (`LOG_FORMAT=console` is for local development only; production
   never sets it, 0008.78);
-* `structlog.get_logger()` and stdlib `logging.getLogger()` lines leave through the same chain (0008.75);
-* context bound with `structlog.contextvars` (update_id, user_id, chat_id, handler, request_id) is on
-  every line, structlog and stdlib alike (0008.76);
+* `structlog.get_logger()` and stdlib `logging.getLogger()` lines leave through one chain
+  (0008.75);
+* context bound with `structlog.contextvars` (update_id, user_id, chat_id, handler, request_id)
+  is on every line, structlog and stdlib alike (0008.76);
 * secrets are masked on every line: values under secret-looking keys, and Telegram bot-token-shaped
   substrings anywhere (0008.77).
 """
@@ -80,7 +81,7 @@ def _shared_processors() -> list[structlog.typing.Processor]:
 def configure_logging(
     level: str = "INFO", *, log_format: str | None = None, stream: TextIO | None = None
 ) -> None:
-    """Route structlog and stdlib logging through one redacting chain to `stream` (stdout by default)."""
+    """Route structlog and stdlib logging through one redacting chain to `stream` (stdout)."""
     fmt = (log_format or os.environ.get("LOG_FORMAT") or "json").lower()
     if fmt not in LOG_FORMATS:
         msg = f"LOG_FORMAT must be one of {LOG_FORMATS}, got {fmt!r}"
@@ -101,7 +102,7 @@ def configure_logging(
         cache_logger_on_first_use=False,
     )
     formatter = structlog.stdlib.ProcessorFormatter(
-        # Lines from stdlib loggers (aiogram, SQLAlchemy, aiohttp, ...) get the same fields, `extra=` included.
+        # Stdlib loggers (aiogram, SQLAlchemy, ...) get the same fields, `extra=` included.
         foreign_pre_chain=[*_shared_processors(), structlog.stdlib.ExtraAdder()],
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,

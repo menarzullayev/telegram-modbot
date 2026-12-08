@@ -10,12 +10,9 @@ Only numeric ids are bound: never username, phone or message text.
 
 import functools
 from collections.abc import Awaitable, Callable
-from typing import Any, ParamSpec, TypeVar
+from typing import Any
 
 import structlog
-
-P = ParamSpec("P")
-R = TypeVar("R")
 
 
 def _update_ids(update: Any) -> dict[str, Any]:
@@ -30,8 +27,8 @@ def _update_ids(update: Any) -> dict[str, Any]:
     }
 
 
-def log_context(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
-    """Wrap a handler `(client, update, ...)`: clean context, ids and handler name bound for its duration."""
+def log_context[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Wrap a handler `(client, update, ...)`: context ids and handler name bound for its duration."""
 
     @functools.wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
