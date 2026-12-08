@@ -10,6 +10,7 @@ __pycache__/
 *.session-journal
 .env
 .env.*
+!.env.example
 *.db
 *.db-*
 *.sqlite

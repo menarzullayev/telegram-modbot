@@ -13,5 +13,3 @@ jobs:
     uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1
     with:
       coverage-source: "src"
-      # Tier-A documents (AGENTS.md, LICENSE, ...) arrive with the docs pull request.
-      required-files: false

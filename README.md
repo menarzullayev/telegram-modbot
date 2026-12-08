@@ -1,65 +1,76 @@
-# @uzdevcommunity NSFW Moderatsiya Userbot
+# telegram-modbot
 
-Yagona `main.py` — userbot (kurigram) + NudeNet (NSFW) + SQLite + admin buyruqlar + log-kanal.
+Telegram userbot for group moderation: NSFW images and videos (NudeNet), scam text and links,
+admin commands, and metadata-only group statistics (`/stats`).
 
-> ⚠️ **`main.py` da maxfiy session bor** — uni **public joyga (GitHub) qo'ymang**.
-> Public repo bo'lsa, `main.py` ni `.gitignore` ga qo'shing yoki session'ni env'ga ko'chiring.
+> ⚠️ The session string (`MODBOT_SESSION_STRING`) is a login. Keep it in `.env` or a sops file,
+> never in the repository.
 
-## 🛡️ Xavfsizlik: DRY_RUN default YOQILGAN
-Tizim avval **faqat log** qiladi (ban yo'q). Aniqlikni log-kanalda kuzating, ishonch hosil qilgach:
-`/dryrun off` — jonli ban yoqiladi.
+## Local run
 
-## Mahalliy ishga tushirish
 ```bash
-uv sync --frozen                          # + ffmpeg (apt install ffmpeg)
-source .venv/bin/activate
-python main.py --check                    # ulanishni sinash (chiqib ketadi)
-python main.py                            # jonli ishga tushirish (dry-run)
+uv sync --frozen                 # and install ffmpeg (video frames)
+cp .env.example .env             # fill MODBOT_API_ID, MODBOT_API_HASH, MODBOT_SESSION_STRING
+uv run python main.py --check    # connect, print status, exit
+uv run python main.py            # run the bot
 ```
 
-## Admin buyruqlari (guruhda, admin yozadi)
+Tests: `uv run pytest`. Checks as in CI: `ruff format --check`, `ruff check`, `mypy`.
+
+## Settings
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MODBOT_API_ID`, `MODBOT_API_HASH`, `MODBOT_SESSION_STRING` | Telegram account (required) | — |
+| `TARGET_CHAT_ID` | first moderated group, used once on an empty database | — |
+| `LOG_CHANNEL_ID` | channel for moderation logs | — |
+| `MOD_DB` | SQLite file (settings, bans, statistics) | `moderation.db` |
+| `TMP_DIR`, `FFMPEG_BIN`, `MODELS_DIR` | temp files, ffmpeg binary, NudeNet model folder | `/tmp`, `ffmpeg`, `models` |
+| `EXPLICIT_LABELS_JSON` | JSON list of NudeNet labels that count as explicit | built-in list |
+| `HC_PING_KEY` | Healthchecks.io ping key; heartbeat off when empty | off |
+| `SENTRY_DSN`, `ENVIRONMENT` | error reporting; off when DSN is empty | off, `dev` |
+
+## Admin commands (in a moderated group, admins only)
+
 ```
-/modhelp            — yordam
-/threshold 0.5      — NSFW chegarasi (0-1)
-/frames 15          — video kadr soni
-/video on|off       — video tekshiruvi
-/dryrun on|off      — sinov / jonli rejim
-/unban <id>         — chetlatishni bekor qilish
-/whitelist <id>     — foydalanuvchini himoyaga qo'shish
-/modstats           — moderatsiya statistikasi
-```
-
-## 📈 Analitika (`/stats`)
-Har bir xabar **faqat metadata** sifatida yoziladi (kim/qachon/guruh/tur/uzunlik —
-**matn mazmuni saqlanmaydi**). Faqat oldinga ishlaydi (eski tarix tiklanmaydi).
-
-`/stats` (hammaga ochiq) — guruh bo'yicha hisobot + matplotlib grafik:
-- 📨 Xabarlar: bugun / 7 kun / 30 kun / jami
-- 👥 Faol a'zolar: DAU / WAU / MAU
-- 📈 A'zo o'sishi: kelish/ketish (7 va 30 kun)
-- 🏆 Top-10 faol a'zo (ommaviy leaderboard)
-- 🗂 Media taqsimoti
-- Grafik: kunlik xabarlar (30 kun) + soatlik faollik (7 kun)
-
-Xom event'lar **90 kun** saqlanadi, kunlik agregat (`daily`) **doimiy** qoladi.
-
-## Bepul serverga deploy
-Uchta usul (har biri ffmpeg'ni o'rnatadi):
-
-**A) Railway** — repo'ni ulang; `nixpacks.toml` ffmpeg'ni qo'shadi; avtomatik `python main.py`.
-
-**B) Docker (Railway/Render/Fly/VPS)** — `Dockerfile` tayyor:
-```bash
-docker build -t modbot . && docker run -d --restart unless-stopped -v $PWD/data:/app modbot
+/modhelp              help
+/threshold 0.45       NSFW threshold (0-1)
+/suspicious_low 0.30  lower bound of the suspicious band
+/frames 15            video frames checked
+/video on|off         video check
+/warn_limit 3         warnings before an automatic ban
+/whitelist <id>       protect a user from moderation
+/modstats             moderation statistics
+/groups               moderated groups
+/delhere              remove this group from moderation
+/addhere              (any admin in the group) add this group
 ```
 
-**C) Render** — "Background Worker", Docker runtime, `Dockerfile` ishlatiladi.
+Reply to a user's message, or pass a user id, for: `/ban`, `/unban`, `/kick`, `/mute [duration]`,
+`/unmute`, `/warn`.
 
-### Eslatmalar
-- **RAM:** NudeNet + onnxruntime ~400-600MB kerak. Free tier 512MB **chegarada** — 1GB tavsiya (yoki Oracle Cloud free ARM).
-- **Doimiy disk:** `moderation.db` (ban/whitelist/sozlama/statistika) saqlanishi uchun volume biriktiring; aks holda restart'da reset bo'ladi.
-- **Userbot:** session-string ishlatiladi (fayl tizimisiz), shuning uchun ephemeral PaaS'da ham ishlaydi.
+## Statistics (`/stats`, open to everyone)
 
-## Sozlash
-`main.py` boshidagi `DEFAULTS` — boshlang'ich qiymatlar (SQLite'ga yoziladi, keyin buyruq bilan o'zgartiriladi).
-`TARGET` (guruh) va `LOG_CHANNEL` — config'da.
+Each message is stored as metadata only: user, time, group, message type and length. Message text
+is not stored. Raw events are kept for 90 days; daily totals stay.
+
+The report shows messages (today, 7 and 30 days, total), active members (DAU, WAU, MAU), joins and
+leaves, the top 10 members and the media mix, and a chart of the last 30 days and 7 days by hour.
+
+## Deployment
+
+- **Procfile / nixpacks.toml**: `python main.py`; nixpacks adds ffmpeg.
+- **Docker**: `docker build -t modbot . && docker run -d --restart unless-stopped -v $PWD/data:/app modbot`.
+  The image runs `main.py` with `src/` on the path.
+- **systemd**: `modbot.service` (paths there are the owner's server).
+
+Notes:
+- NudeNet and onnxruntime need about 400-600 MB RAM; 1 GB is safer.
+- Keep `MOD_DB` on a persistent volume; otherwise a restart resets the settings and statistics.
+- The userbot logs in with the session string, so it runs on ephemeral platforms too.
+
+## Monitoring
+
+With `HC_PING_KEY`, the process pings Healthchecks.io (`telegram-modbot-bot`) at start and every
+minute: plain while Telegram and the database answer, `/fail` otherwise. With `SENTRY_DSN`, error
+records go to Sentry with tokens redacted and no message text or user ids.
