@@ -17,6 +17,7 @@ dependencies = [
     "fluent.runtime==0.4.0",
     "sentry-sdk==3.0.1",
     "structlog==26.1.0",
+    "prometheus-client==0.26.0",
 ]
 
 [dependency-groups]
