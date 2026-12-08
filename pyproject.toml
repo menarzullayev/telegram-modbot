@@ -14,7 +14,7 @@ dependencies = [
     # Central policy pins (python-constraints.txt): i18n, logs, errors, heartbeat.
     "aiohttp==3.14.5",
     "fluent.runtime==0.4.0",
-    "sentry-sdk==3.0.1",
+    "sentry-sdk==3.0.2",
     "structlog==26.1.0",
     "prometheus-client==0.26.0",
 ]
