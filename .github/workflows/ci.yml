@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   ci:
-    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.2.1
+    uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.5
     with:
       import-linter: true
       deptry: true
