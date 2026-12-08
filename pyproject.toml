@@ -34,6 +34,10 @@ dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.6",
+    "pytest-asyncio==1.5.0",
+    "pytest-timeout==2.4.0",
+    "pytest-randomly==5.1.0",
+    "pytest-xdist==3.8.0",
 ]
 
 [build-system]
@@ -66,6 +70,7 @@ strict = true
 files = ["main.py", "src", "tests"]
 
 [tool.pytest.ini_options]
+timeout = 60
 addopts = "-ra --import-mode=importlib --strict-markers"
 testpaths = ["tests"]
 pythonpath = [".", "src", "tests"]
@@ -125,3 +130,8 @@ DEP002 = [
     "asyncmy",  # loaded by name from DATABASE_URL (0008.43)
     "cryptography",  # asyncmy MySQL auth (caching_sha2_password); without it the MySQL leg fails
 ]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_untyped_calls = false
