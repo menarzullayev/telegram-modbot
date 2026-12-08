@@ -170,7 +170,8 @@ async def make_chart(chat_id: int, path: str) -> None:
             .group_by(daily.c.day)
         )
     )
-    yvals = [dmap.get(d, 0) for d in days]
+    # SUM() is DECIMAL on MySQL and matplotlib rejects it: plain ints for every engine.
+    yvals = [int(dmap.get(d, 0)) for d in days]
     hours = await event_hours(chat_id, now - 7 * 86400)
     hvals = [hours.get(h, 0) for h in range(24)]
 
