@@ -60,8 +60,10 @@ leaves, the top 10 members and the media mix, and a chart of the last 30 days an
 ## Deployment
 
 - **Procfile / nixpacks.toml**: `python main.py`; nixpacks adds ffmpeg.
-- **Docker**: `docker build -t modbot . && docker run -d --restart unless-stopped -v $PWD/data:/app modbot`.
-  The image runs `main.py` with `src/` on the path.
+- **Docker**: `docker build -t modbot . && docker run -d --restart unless-stopped --env-file .env
+  -e MOD_DB=/data/moderation.db -v $PWD/data:/data modbot`.
+  The image runs `main.py` with `src/` on the path, as uid 10001: on a Linux host run
+  `sudo chown -R 10001:10001 data` once.
 - **systemd**: `modbot.service` (paths there are the owner's server).
 
 Notes:

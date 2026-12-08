@@ -9,7 +9,6 @@ dependencies = [
     "kuricrypt==0.1.2",
     "nudenet",
     "onnxruntime",
-    "pillow",
     # Analitika grafiklari (/stats). Faqat grafik uchun — lazy import.
     "matplotlib",
     # Central policy pins (python-constraints.txt): i18n, logs, errors, heartbeat.
@@ -67,3 +66,50 @@ pythonpath = [".", "src", "tests"]
 source = ["src"]
 branch = true
 omit = ["tests/*", ".venv/*"]
+
+# Layer rules, checked by `lint-imports` (CI input `import-linter`).
+[tool.importlinter]
+root_package = "telegram_modbot"
+
+[[tool.importlinter.contracts]]
+name = "domain imports nothing from outer layers"
+type = "forbidden"
+source_modules = [
+    "telegram_modbot.modules.*.domain",
+]
+forbidden_modules = [
+    "telegram_modbot.modules.*.application",
+    "telegram_modbot.infrastructure",
+    "telegram_modbot.presentation",
+    "telegram_modbot.runtime",
+]
+
+[[tool.importlinter.contracts]]
+name = "application does not import infrastructure or presentation"
+type = "forbidden"
+# shortcut: these imports predate the contract; the list may only shrink. Replace each
+# with a Protocol in the inner layer, wired in the entry point, when the module is next changed.
+ignore_imports = [
+    "telegram_modbot.modules.analytics.application -> telegram_modbot.infrastructure.database",
+    "telegram_modbot.modules.analytics.application -> telegram_modbot.infrastructure.telegram",
+    "telegram_modbot.modules.moderation.application -> telegram_modbot.infrastructure.database",
+    "telegram_modbot.modules.moderation.application -> telegram_modbot.infrastructure.state",
+    "telegram_modbot.modules.moderation.application -> telegram_modbot.infrastructure.telegram",
+]
+source_modules = [
+    "telegram_modbot.modules.*.application",
+]
+forbidden_modules = [
+    "telegram_modbot.infrastructure",
+    "telegram_modbot.presentation",
+    "telegram_modbot.runtime",
+]
+
+[tool.deptry]
+known_first_party = ["telegram_modbot"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = [
+    "kuricrypt",  # Kurigram loads it as its crypto backend
+    "onnxruntime",  # inference backend of nudenet
+]
