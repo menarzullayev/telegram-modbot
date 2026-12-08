@@ -8,8 +8,8 @@ from pyrogram.types import Message, User
 
 from telegram_modbot.i18n import t
 from telegram_modbot.infrastructure.database import (
+    add_ban,
     analytics_prune,
-    db,
     get_int,
     refresh_enabled,
     stat_inc,
@@ -28,7 +28,7 @@ def mention(u: User) -> str:
 
 async def logmsg(text: str) -> None:
     try:
-        await app.send_message(get_int("log_channel_id"), text, disable_web_page_preview=True)
+        await app.send_message(await get_int("log_channel_id"), text, disable_web_page_preview=True)
     except Exception as e:
         print("log xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
@@ -50,9 +50,9 @@ async def periodic_refresh() -> None:
     while True:
         await asyncio.sleep(1800)
         try:
-            refresh_enabled()
+            await refresh_enabled()
             await load_all_admins()
-            analytics_prune()
+            await analytics_prune()
         except Exception as e:
             print("refresh xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
@@ -77,14 +77,8 @@ async def act_ban_custom(message: Message, u: User, detail: str, chat_text: str)
         with contextlib.suppress(Exception):
             await message.delete()
         await app.ban_chat_member(known_id(message.chat.id), known_id(u.id))
-        stat_inc("banned")
-        c = db()
-        c.execute(
-            "INSERT INTO bans VALUES(?,?,?,?)",
-            (known_id(u.id), uname(u), int(time.time()), detail),
-        )
-        c.commit()
-        c.close()
+        await stat_inc("banned")
+        await add_ban(known_id(u.id), uname(u), int(time.time()), detail)
         await app.send_message(known_id(message.chat.id), chat_text)
         await logmsg(f"🔴 BAN: {mention(u)} (id <code>{known_id(u.id)}</code>)\n{detail}")
     except Exception as e:
@@ -93,7 +87,7 @@ async def act_ban_custom(message: Message, u: User, detail: str, chat_text: str)
 
 async def act_suspicious(message: Message, u: User, s: float, is_video: bool) -> None:
     kind = "video" if is_video else "rasm"
-    stat_inc("suspicious")
+    await stat_inc("suspicious")
     with contextlib.suppress(Exception):
         await message.delete()
     await logmsg(
@@ -105,7 +99,7 @@ async def act_suspicious(message: Message, u: User, s: float, is_video: bool) ->
 async def act_scam_suspicious(
     message: Message, u: User, scam_score: float, hits: list[str]
 ) -> None:
-    stat_inc("suspicious")
+    await stat_inc("suspicious")
     with contextlib.suppress(Exception):
         await message.delete()
     await logmsg(
@@ -124,7 +118,7 @@ async def act_scam_repeat_warn(
     """Bir xil scam xabarini qayta-qayta yuborgan uchun ogohlantirish."""
     if message.chat is None:
         raise RuntimeError("unexpected None from Telegram")
-    stat_inc("suspicious")
+    await stat_inc("suspicious")
     with contextlib.suppress(Exception):
         await message.delete()
     await app.send_message(

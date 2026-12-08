@@ -6,7 +6,7 @@ import contextlib
 from pyrogram import idle
 
 from telegram_modbot.config import ENVIRONMENT, HC_PING_KEY, SENTRY_DSN
-from telegram_modbot.infrastructure.database import db
+from telegram_modbot.infrastructure.database import ping
 from telegram_modbot.infrastructure.observability import probes, telemetry
 from telegram_modbot.infrastructure.observability.errors import init_error_reporting
 from telegram_modbot.infrastructure.observability.health import healthy
@@ -26,18 +26,6 @@ def start_error_reporting() -> None:
     init_error_reporting(SENTRY_DSN or None, ENVIRONMENT)
 
 
-def _db_ok() -> bool:
-    try:
-        conn = db()
-        try:
-            conn.execute("SELECT 1").fetchone()
-        finally:
-            conn.close()
-    except Exception:
-        return False
-    return True
-
-
 async def telegram_watchdog(last: telemetry.LastTelegramOk) -> None:
     """Records a successful getMe every minute; /ready only reads the recorded time."""
     while True:
@@ -51,7 +39,7 @@ async def telegram_watchdog(last: telemetry.LastTelegramOk) -> None:
 
 async def run_until_stopped() -> None:
     async with heartbeat(HC_PING_KEY or None, SLUG, healthy):
-        runner = await probes.start(LAST_OK, _db_ok)
+        runner = await probes.start(LAST_OK, ping)
         watchdog = asyncio.create_task(telegram_watchdog(LAST_OK))
         try:
             await idle()  # type: ignore[no-untyped-call]  # pyrogram's idle() has no annotations

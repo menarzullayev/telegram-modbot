@@ -30,10 +30,10 @@ from telegram_modbot.runtime.monitoring import run_until_stopped, start_error_re
 
 async def main(check: bool = False) -> None:
     start_error_reporting()
-    db_init()
-    if not groups_all():
-        group_add(get_int("target_chat_id"), "(initial)")
-    refresh_enabled()
+    await db_init()
+    if not await groups_all():
+        await group_add(await get_int("target_chat_id"), "(initial)")
+    await refresh_enabled()
     await app.start()
     me = await app.get_me()
     await load_all_admins()
@@ -80,7 +80,7 @@ async def main(check: bool = False) -> None:
     _BG_TASKS.append(asyncio.create_task(periodic_refresh()))
     await logmsg(
         f"🤖 Moderatsiya ishga tushdi | @{me.username} | guruhlar={len(ENABLED)} | "
-        f"threshold={get('threshold')} | adminlar={len(ADMINS)}"
+        f"threshold={await get('threshold')} | adminlar={len(ADMINS)}"
     )
     print(  # noqa: T201  # shortcut: operator console output is the CLI contract
         f"✅ ishga tushdi | guruhlar={len(ENABLED)} | adminlar={len(ADMINS)}",

@@ -15,8 +15,12 @@ from telegram_modbot.infrastructure.observability.logging_setup import configure
 from telegram_modbot.runtime import monitoring
 
 
+async def _answer(value: bool) -> bool:
+    return value
+
+
 async def _client(last: telemetry.LastTelegramOk, db_ok: bool) -> Any:
-    client = TestClient(TestServer(probes.build_app(last, lambda: db_ok)))
+    client = TestClient(TestServer(probes.build_app(last, lambda: _answer(db_ok))))
     await client.start_server()
     return client
 
