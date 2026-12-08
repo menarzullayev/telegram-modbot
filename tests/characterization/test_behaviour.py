@@ -1,15 +1,26 @@
 """Characterization of the moderation flow with a fake Telegram client.
 
-The same assertions hold for the legacy main.py (MODBOT_TARGET=legacy) and for the L3 package.
+The same assertions held for the legacy single-file main.py before the L3 move (0008.17).
 """
 
 import asyncio
+from collections.abc import Coroutine
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from telegram_modbot.infrastructure import database
 from tests.characterization.adapter import load
+
+
+def _run[T](coro: Coroutine[Any, Any, T]) -> T:
+    """asyncio.run, then drop the engines: their pooled connections belong to this loop only."""
+    try:
+        return asyncio.run(coro)
+    finally:
+        database.reset_engines()
+
 
 T = load()
 CHAT = -1001
@@ -61,7 +72,7 @@ def fake_app(monkeypatch: pytest.MonkeyPatch) -> FakeApp:
     app = FakeApp()
     for module in T["app_modules"]:
         monkeypatch.setattr(module, "app", app)
-    T["db_init"]()
+    _run(T["db_init"]())
     T["ADMINS"].clear()
     T["ADMINS"].add(ADMIN)
     T["ENABLED"].clear()
@@ -70,7 +81,7 @@ def fake_app(monkeypatch: pytest.MonkeyPatch) -> FakeApp:
 
 
 def run(message: FakeMessage) -> None:
-    asyncio.run(T["on_message"](None, message))
+    _run(T["on_message"](None, message))
 
 
 def test_is_admin_checks_the_sender(fake_app: FakeApp) -> None:
@@ -112,10 +123,7 @@ def test_admin_message_is_never_moderated(fake_app: FakeApp) -> None:
 
 
 def test_whitelisted_user_is_never_moderated(fake_app: FakeApp) -> None:
-    conn = T["db"]()
-    conn.execute("INSERT OR REPLACE INTO whitelist(uid) VALUES(?)", (WHITELISTED,))
-    conn.commit()
-    conn.close()
+    _run(T["wl_add"](WHITELISTED))
     message = FakeMessage("t.me/tonplay baccarat 250k", user_id=WHITELISTED)
     run(message)
     assert message.deleted is False

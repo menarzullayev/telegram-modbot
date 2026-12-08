@@ -5,7 +5,7 @@ successful Telegram call is under 5 minutes old), /metrics. Port: MODBOT_HEALTH_
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from aiohttp import web
 
@@ -20,12 +20,14 @@ def port_from_env(raw: str | None) -> int:
     return int(value) if value else DEFAULT_PORT
 
 
-def build_app(last: telemetry.LastTelegramOk, db_ok: Callable[[], bool]) -> web.Application:
+def build_app(
+    last: telemetry.LastTelegramOk, db_ok: Callable[[], Awaitable[bool]]
+) -> web.Application:
     async def health(_: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
 
     async def ready(_: web.Request) -> web.Response:
-        database = bool(db_ok())
+        database = bool(await db_ok())
         telegram = last.recent()
         ok = database and telegram
         body = {
@@ -48,7 +50,7 @@ def build_app(last: telemetry.LastTelegramOk, db_ok: Callable[[], bool]) -> web.
 
 async def start(
     last: telemetry.LastTelegramOk,
-    db_ok: Callable[[], bool],
+    db_ok: Callable[[], Awaitable[bool]],
     port: int | None = None,
 ) -> web.AppRunner:
     runner = web.AppRunner(build_app(last, db_ok))

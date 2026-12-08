@@ -1,14 +1,25 @@
 """Runtime monitoring wiring: off without settings, and the bot runs inside the heartbeat."""
 
 import asyncio
+from collections.abc import Coroutine
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 import sentry_sdk
 
+from telegram_modbot.infrastructure import database
 from telegram_modbot.infrastructure.database import group_add
 from telegram_modbot.runtime import main as main_mod
 from telegram_modbot.runtime import monitoring
+
+
+def _run[T](coro: Coroutine[Any, Any, T]) -> T:
+    """asyncio.run, then drop the engines: their pooled connections belong to this loop only."""
+    try:
+        return asyncio.run(coro)
+    finally:
+        database.reset_engines()
 
 
 def test_error_reporting_stays_off_without_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -28,7 +39,7 @@ def test_bot_runs_until_idle_returns_without_heartbeat(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(monitoring, "HC_PING_KEY", "")
     monkeypatch.setattr(monitoring, "idle", fake_idle)
-    asyncio.run(monitoring.run_until_stopped())
+    _run(monitoring.run_until_stopped())
     assert calls == ["idle"]
 
 
@@ -65,7 +76,7 @@ def started(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeStartApp, list[str]]:
         handed.append("run_until_stopped")
 
     # A known group skips the first-run bootstrap, which needs the target_chat_id setting.
-    group_add(-1001, "test group")
+    _run(group_add(-1001, "test group"))
     monkeypatch.setattr(main_mod, "app", app)
     monkeypatch.setattr(main_mod, "load_all_admins", no_admins)
     monkeypatch.setattr(main_mod, "logmsg", no_log)
@@ -75,13 +86,13 @@ def started(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeStartApp, list[str]]:
 
 def test_main_registers_handlers_then_runs(started: tuple[FakeStartApp, list[str]]) -> None:
     app, handed = started
-    asyncio.run(main_mod.main(check=False))
+    _run(main_mod.main(check=False))
     assert handed == ["run_until_stopped"]
     assert len(app.handlers) == 8
 
 
 def test_main_check_mode_stops_without_running(started: tuple[FakeStartApp, list[str]]) -> None:
     app, handed = started
-    asyncio.run(main_mod.main(check=True))
+    _run(main_mod.main(check=True))
     assert handed == []
     assert app.stopped is True

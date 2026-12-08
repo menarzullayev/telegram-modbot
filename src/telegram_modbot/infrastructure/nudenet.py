@@ -6,7 +6,6 @@ import tempfile
 from typing import Any
 
 from telegram_modbot.config import EXPLICIT, NUDENET_ONNX_PATH
-from telegram_modbot.infrastructure.database import get_group
 
 _DET: Any = None
 
@@ -21,7 +20,7 @@ def detector() -> Any:
 
 
 # ----------------------- Aniqlash -----------------------
-def score_image(path: str, cid: int) -> tuple[float, list[str]]:
+def score_image(path: str, thr: float) -> tuple[float, list[str]]:
     dets = detector().detect(path) or []
 
     def cl(d: dict[str, Any]) -> str:
@@ -32,12 +31,11 @@ def score_image(path: str, cid: int) -> tuple[float, list[str]]:
 
     expl = [d for d in dets if cl(d) in EXPLICIT]
     s = max([sc(d) for d in expl], default=0.0)
-    thr = get_group(cid, "threshold")
     labels = sorted({cl(d) for d in expl if sc(d) >= thr})
     return s, labels
 
 
-def score_video(path: str, frames: int, cid: int) -> tuple[float, list[str]]:
+def score_video(path: str, frames: int, thr: float) -> tuple[float, list[str]]:
     tmp = tempfile.mkdtemp(prefix="mod_")
     try:
         subprocess.run(  # noqa: S603  # shortcut: fixed argv, no shell
@@ -59,7 +57,7 @@ def score_video(path: str, frames: int, cid: int) -> tuple[float, list[str]]:
         best: float = 0.0
         lab: list[str] = []
         for f in sorted(glob.glob(os.path.join(tmp, "*.jpg"))):
-            s, lbl = score_image(f, cid)
+            s, lbl = score_image(f, thr)
             if s > best:
                 best, lab = s, lbl
         return best, lab

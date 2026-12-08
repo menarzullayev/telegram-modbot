@@ -10,13 +10,14 @@ from pyrogram.types import ChatMemberUpdated, Message
 
 from telegram_modbot.i18n import t
 from telegram_modbot.infrastructure.database import (
-    db,
     ev_log,
     get_group,
     group_add,
     group_del,
     groups_detail,
+    membership_add,
     refresh_enabled,
+    scam_seen,
     set_group,
     stat_get,
     stat_inc,
@@ -82,8 +83,8 @@ async def addhere_cmd(client: Client, message: Message) -> None:
         if cid in ENABLED:
             await message.reply("ℹ️ Bu guruh allaqachon qo'shilgan.")
             return
-        group_add(cid, message.chat.title or str(cid))
-        refresh_enabled()
+        await group_add(cid, message.chat.title or str(cid))
+        await refresh_enabled()
         await load_all_admins()
         await message.reply("✅ Bu guruh moderatsiyaga qo'shildi.")
         await logmsg(
@@ -106,7 +107,7 @@ async def on_message(client: Client, message: Message) -> None:
             return
         if cid is None:
             return
-        if known_id(u.id) in ADMINS or known_id(u.id) in wl_all():
+        if known_id(u.id) in ADMINS or known_id(u.id) in await wl_all():
             return
         st = message.sticker
         # Stickerlarni (static ham, video ham) to'liq skip qilamiz — false positive ko'paygan.
@@ -134,20 +135,9 @@ async def on_message(client: Client, message: Message) -> None:
                 scam_action = 2
                 scam_reason = f"hits:{scam_hits}"
 
-            c = db()
             now = int(time.time())
             window_ts = now - SCAM_REPEAT_WINDOW_SEC
-            c.execute(
-                "INSERT INTO scam_messages(chat_id,user_id,ts,fp) VALUES(?,?,?,?)",
-                (cid, known_id(u.id), now, scam_fp),
-            )
-            rep = c.execute(
-                "SELECT COUNT(*) FROM scam_messages WHERE chat_id=? AND user_id=? "
-                "AND fp=? AND ts>=?",
-                (cid, known_id(u.id), scam_fp, window_ts),
-            ).fetchone()[0]
-            c.commit()
-            c.close()
+            rep = await scam_seen(cid, known_id(u.id), now, scam_fp, window_ts)
             # Repeat qoidasi (ban emas, faqat warn):
             # - oxirgi 10 daqiqa ichida
             # - bir xil fingerprint (fp) bo'yicha
@@ -186,10 +176,10 @@ async def on_message(client: Client, message: Message) -> None:
         nsfw_is_video = False
 
         if is_media:
-            check_video = int(get_group(cid, "check_video"))
-            threshold = float(get_group(cid, "threshold"))
-            suspicious_low = float(get_group(cid, "suspicious_low"))
-            frames = int(get_group(cid, "video_frames"))
+            check_video = int(await get_group(cid, "check_video"))
+            threshold = float(await get_group(cid, "threshold"))
+            suspicious_low = float(await get_group(cid, "suspicious_low"))
+            frames = int(await get_group(cid, "video_frames"))
 
             if not (not is_video or check_video):
                 nsfw_action = 0
@@ -201,12 +191,12 @@ async def on_message(client: Client, message: Message) -> None:
                         return
                     if not isinstance(path, str):
                         raise TypeError("download returned no path")
-                    stat_inc("scanned")
+                    await stat_inc("scanned")
                     if is_video:
-                        nsfw_score, nsfw_labels = score_video(path, frames, cid)
+                        nsfw_score, nsfw_labels = score_video(path, frames, threshold)
                         nsfw_is_video = True
                     else:
-                        nsfw_score, nsfw_labels = score_image(path, cid)
+                        nsfw_score, nsfw_labels = score_image(path, threshold)
                         nsfw_is_video = False
                 finally:
                     shutil.rmtree(tmp, ignore_errors=True)
@@ -283,41 +273,50 @@ async def cmd(client: Client, message: Message) -> None:
                 "<b>Guruhlar</b>: /addhere · /delhere · /groups"
             )
         elif c == "threshold" and arg:
-            set_group(cid, "threshold", max(0.0, min(1.0, float(arg))))
-            await message.reply(f"✅ threshold({cid}) = {get_group(cid, 'threshold')}")
+            await set_group(cid, "threshold", max(0.0, min(1.0, float(arg))))
+            await message.reply(f"✅ threshold({cid}) = {await get_group(cid, 'threshold')}")
         elif c == "suspicious_low" and arg:
-            set_group(cid, "suspicious_low", max(0.0, min(1.0, float(arg))))
-            await message.reply(f"✅ suspicious_low({cid}) = {get_group(cid, 'suspicious_low')}")
+            await set_group(cid, "suspicious_low", max(0.0, min(1.0, float(arg))))
+            await message.reply(
+                f"✅ suspicious_low({cid}) = {await get_group(cid, 'suspicious_low')}"
+            )
         elif c == "frames" and arg:
-            set_group(cid, "video_frames", int(arg))
-            await message.reply(f"✅ video_frames({cid}) = {int(get_group(cid, 'video_frames'))}")
+            await set_group(cid, "video_frames", int(arg))
+            await message.reply(
+                f"✅ video_frames({cid}) = {int(await get_group(cid, 'video_frames'))}"
+            )
         elif c == "video" and arg:
-            set_group(cid, "check_video", 1 if arg.lower() == "on" else 0)
+            await set_group(cid, "check_video", 1 if arg.lower() == "on" else 0)
             await message.reply(f"✅ check_video({cid}) = {arg.lower()}")
         elif c == "warn_limit" and arg:
-            set_group(cid, "warn_limit", int(arg))
-            await message.reply(f"✅ warn_limit({cid}) = {int(get_group(cid, 'warn_limit'))}")
+            await set_group(cid, "warn_limit", int(arg))
+            await message.reply(f"✅ warn_limit({cid}) = {int(await get_group(cid, 'warn_limit'))}")
         elif c == "whitelist" and arg:
-            wl_add(int(arg))
+            await wl_add(int(arg))
             await message.reply(f"✅ whitelist + {arg}")
         elif c == "modstats":
+            scanned, banned = await stat_get("scanned"), await stat_get("banned")
+            manual, suspicious = await stat_get("manual_ban"), await stat_get("suspicious")
+            threshold_now = await get_group(cid, "threshold")
+            frames_now = int(await get_group(cid, "video_frames"))
+            video_now = int(await get_group(cid, "check_video"))
             await message.reply(
-                f"📊 Statistika:\nscanned: {stat_get('scanned')}\nbanned: {stat_get('banned')}\n"
-                f"manual_ban: {stat_get('manual_ban')}\n"
-                f"suspicious: {stat_get('suspicious')}\n"
-                f"— threshold={get_group(cid, 'threshold')} "
-                f"frames={int(get_group(cid, 'video_frames'))} "
-                f"video={int(get_group(cid, 'check_video'))}"
+                f"📊 Statistika:\nscanned: {scanned}\nbanned: {banned}\n"
+                f"manual_ban: {manual}\n"
+                f"suspicious: {suspicious}\n"
+                f"— threshold={threshold_now} "
+                f"frames={frames_now} "
+                f"video={video_now}"
             )
         elif c == "groups":
-            gs = groups_detail()
+            gs = await groups_detail()
             txt = "📋 Moderatsiya guruhlari:\n" + "\n".join(
                 f"• {html.escape(t or '')} (<code>{cid}</code>)" for cid, t in gs
             )
             await message.reply(txt if gs else "Guruh yo'q")
         elif c == "delhere":
-            group_del(known_id(message.chat.id))
-            refresh_enabled()
+            await group_del(known_id(message.chat.id))
+            await refresh_enabled()
             await message.reply("✅ Bu guruh moderatsiyadan olib tashlandi.")
     except Exception as e:
         await message.reply(f"xato: {e}")
@@ -343,7 +342,7 @@ async def modcmd(client: Client, message: Message) -> None:
             reason = " ".join(extra).strip()
             await del_recent(known_id(chat.id), known_id(target.id), 50)
             await app.ban_chat_member(known_id(chat.id), known_id(target.id))
-            stat_inc("manual_ban")
+            await stat_inc("manual_ban")
             await app.send_message(
                 known_id(chat.id),
                 f"🚫 {mention(target)} chetlatildi."
@@ -355,7 +354,7 @@ async def modcmd(client: Client, message: Message) -> None:
             )
         elif c == "unban":
             await app.unban_chat_member(known_id(chat.id), known_id(target.id))
-            warns_reset(known_id(chat.id), known_id(target.id))
+            await warns_reset(known_id(chat.id), known_id(target.id))
             await message.reply(f"✅ {mention(target)} chetlatishdan chiqarildi.")
             await logmsg(f"♻️ UNBAN: {mention(target)} — admin {mention(admin)}")
         elif c == "kick":
@@ -393,10 +392,10 @@ async def modcmd(client: Client, message: Message) -> None:
             await logmsg(f"🔊 UNMUTE: {mention(target)} — admin {mention(admin)}")
         elif c == "warn":
             reason = " ".join(extra).strip()
-            cnt = warns_inc(known_id(chat.id), known_id(target.id))
-            limit = int(get_group(known_id(chat.id), "warn_limit"))
+            cnt = await warns_inc(known_id(chat.id), known_id(target.id))
+            limit = int(await get_group(known_id(chat.id), "warn_limit"))
             if cnt >= limit:
-                warns_reset(known_id(chat.id), known_id(target.id))
+                await warns_reset(known_id(chat.id), known_id(target.id))
                 await app.ban_chat_member(known_id(chat.id), known_id(target.id))
                 await app.send_message(
                     known_id(chat.id),
@@ -431,7 +430,7 @@ async def on_activity(client: Client, message: Message) -> None:
             return
         ts = int(message.date.timestamp()) if message.date else int(time.time())
         txt = message.text or message.caption or ""
-        ev_log(known_id(message.chat.id), known_id(u.id), ts, msg_type(message), len(txt))
+        await ev_log(known_id(message.chat.id), known_id(u.id), ts, msg_type(message), len(txt))
     except Exception as e:
         print("activity xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
@@ -450,13 +449,7 @@ async def on_member(client: Client, cmu: ChatMemberUpdated) -> None:
         action = "join" if now else "leave"
         src = cmu.new_chat_member or cmu.old_chat_member
         uid = known_id(src.user.id) if (src and src.user) else 0
-        c = db()
-        c.execute(
-            "INSERT INTO membership(chat_id,user_id,ts,action) VALUES(?,?,?,?)",
-            (known_id(cmu.chat.id), uid, int(time.time()), action),
-        )
-        c.commit()
-        c.close()
+        await membership_add(known_id(cmu.chat.id), uid, int(time.time()), action)
     except Exception as e:
         print("member xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract
 
@@ -471,7 +464,7 @@ async def stats_cmd(client: Client, message: Message) -> None:
             cpath = os.path.join(tmp, "stats.png")
             ok = False
             try:
-                make_chart(known_id(message.chat.id), cpath)
+                await make_chart(known_id(message.chat.id), cpath)
                 ok = os.path.exists(cpath)  # noqa: ASYNC240  # shortcut: local tmp file, short check
             except Exception as e:
                 print("chart xato:", e, flush=True)  # noqa: T201  # shortcut: operator console output is the CLI contract

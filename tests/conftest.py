@@ -13,3 +13,14 @@ os.environ.setdefault("MODBOT_SESSION_STRING", "test-session-not-real")
 import tempfile as _tempfile
 
 os.environ.setdefault("MOD_DB", os.path.join(_tempfile.mkdtemp(prefix="modbot-test-"), "mod.db"))
+
+import pytest  # imported after the environment setup above
+
+
+@pytest.fixture(autouse=True)
+def _drop_db_engines() -> object:
+    """Engines hold connections bound to the event loop of the test that created them."""
+    yield
+    from telegram_modbot.infrastructure import database
+
+    database.reset_engines()

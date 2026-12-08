@@ -13,6 +13,8 @@ jobs:
     uses: menarzullayev/.github/.github/workflows/ci-python.yml@v1.5
     with:
       import-linter: true
+      alembic-roundtrip: true
+      db-matrix: true
       deptry: true
       complexity-report: true
       license-allowlist: true

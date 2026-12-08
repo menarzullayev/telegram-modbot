@@ -5,8 +5,16 @@ from typing import Any
 
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import ChatMember, Message
+from sqlalchemy import desc, distinct, func, select
 
-from telegram_modbot.infrastructure.database import _q, day_of
+from telegram_modbot.infrastructure.database import (
+    daily,
+    day_of,
+    event_hours,
+    events,
+    membership,
+    run_select,
+)
 from telegram_modbot.infrastructure.telegram import app
 from telegram_modbot.modules.moderation.domain import GONE_STATUS
 
@@ -56,46 +64,63 @@ async def stats_report(chat_id: int) -> str:
     d7 = day_of(now - 6 * 86400)
     d30 = day_of(now - 29 * 86400)
 
-    def sum_msgs(cond: str, p: tuple[object, ...]) -> Any:
-        return _q(
-            f"SELECT COALESCE(SUM(msgs),0) FROM daily WHERE chat_id=?{cond}",  # noqa: S608  # shortcut: cond is a constant fragment, values are bound
-            (chat_id, *p),
-        )[0][0]
-
-    m_today = sum_msgs(" AND day=?", (today,))
-    m_7 = sum_msgs(" AND day>=?", (d7,))
-    m_30 = sum_msgs(" AND day>=?", (d30,))
-    m_total = sum_msgs("", ())
-    dau = _q(
-        "SELECT COUNT(DISTINCT user_id) FROM daily WHERE chat_id=? AND day=?",
-        (chat_id, today),
-    )[0][0]
-    wau = _q(
-        "SELECT COUNT(DISTINCT user_id) FROM daily WHERE chat_id=? AND day>=?",
-        (chat_id, d7),
-    )[0][0]
-    mau = _q(
-        "SELECT COUNT(DISTINCT user_id) FROM daily WHERE chat_id=? AND day>=?",
-        (chat_id, d30),
-    )[0][0]
+    def msgs_sum(*conds: Any) -> Any:
+        return select(func.coalesce(func.sum(daily.c.msgs), 0)).where(
+            daily.c.chat_id == chat_id, *conds
+        )
 
     def memc(action: str, dt: int) -> Any:
-        return _q(
-            "SELECT COUNT(*) FROM membership WHERE chat_id=? AND action=? AND ts>=?",
-            (chat_id, action, now - dt * 86400),
-        )[0][0]
+        return (
+            select(func.count())
+            .select_from(membership)
+            .where(
+                membership.c.chat_id == chat_id,
+                membership.c.action == action,
+                membership.c.ts >= now - dt * 86400,
+            )
+        )
 
-    j7, l7 = memc("join", 7), memc("leave", 7)
-    j30, l30 = memc("join", 30), memc("leave", 30)
-    top = _q(
-        "SELECT user_id, SUM(msgs) c FROM daily WHERE chat_id=? AND day>=? "
-        "GROUP BY user_id ORDER BY c DESC LIMIT 10",
-        (chat_id, d30),
+    m_today = (await run_select(msgs_sum(daily.c.day == today)))[0][0]
+    m_7 = (await run_select(msgs_sum(daily.c.day >= d7)))[0][0]
+    m_30 = (await run_select(msgs_sum(daily.c.day >= d30)))[0][0]
+    m_total = (await run_select(msgs_sum()))[0][0]
+    dau = (
+        await run_select(
+            select(func.count(distinct(daily.c.user_id))).where(
+                daily.c.chat_id == chat_id, daily.c.day == today
+            )
+        )
+    )[0][0]
+    wau = (
+        await run_select(
+            select(func.count(distinct(daily.c.user_id))).where(
+                daily.c.chat_id == chat_id, daily.c.day >= d7
+            )
+        )
+    )[0][0]
+    mau = (
+        await run_select(
+            select(func.count(distinct(daily.c.user_id))).where(
+                daily.c.chat_id == chat_id, daily.c.day >= d30
+            )
+        )
+    )[0][0]
+
+    j7, l7 = (await run_select(memc("join", 7)))[0][0], (await run_select(memc("leave", 7)))[0][0]
+    j30 = (await run_select(memc("join", 30)))[0][0]
+    l30 = (await run_select(memc("leave", 30)))[0][0]
+    top = await run_select(
+        select(daily.c.user_id, func.sum(daily.c.msgs).label("c"))
+        .where(daily.c.chat_id == chat_id, daily.c.day >= d30)
+        .group_by(daily.c.user_id)
+        .order_by(desc("c"))
+        .limit(10)
     )
-    media = _q(
-        "SELECT mtype, COUNT(*) FROM events WHERE chat_id=? AND ts>=? "
-        "GROUP BY mtype ORDER BY COUNT(*) DESC",
-        (chat_id, now - 30 * 86400),
+    media = await run_select(
+        select(events.c.mtype, func.count())
+        .where(events.c.chat_id == chat_id, events.c.ts >= now - 30 * 86400)
+        .group_by(events.c.mtype)
+        .order_by(desc(func.count()))
     )
 
     names: dict[int, str] = {}
@@ -135,29 +160,25 @@ async def stats_report(chat_id: int) -> str:
     return "\n".join(lines)
 
 
-def make_chart(chat_id: int, path: str) -> None:
+async def make_chart(chat_id: int, path: str) -> None:
+    now = int(time.time())
+    days = [day_of(now - (29 - i) * 86400) for i in range(30)]
+    dmap: dict[Any, Any] = dict(
+        await run_select(
+            select(daily.c.day, func.sum(daily.c.msgs))
+            .where(daily.c.chat_id == chat_id, daily.c.day >= days[0])
+            .group_by(daily.c.day)
+        )
+    )
+    # SUM() is DECIMAL on MySQL and matplotlib rejects it: plain ints for every engine.
+    yvals = [int(dmap.get(d, 0)) for d in days]
+    hours = await event_hours(chat_id, now - 7 * 86400)
+    hvals = [hours.get(h, 0) for h in range(24)]
+
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-
-    now = int(time.time())
-    days = [day_of(now - (29 - i) * 86400) for i in range(30)]
-    dmap: dict[Any, Any] = dict(
-        _q(
-            "SELECT day, SUM(msgs) FROM daily WHERE chat_id=? AND day>=? GROUP BY day",
-            (chat_id, days[0]),
-        )
-    )
-    yvals = [dmap.get(d, 0) for d in days]
-    hmap: dict[Any, Any] = dict(
-        _q(
-            "SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INT) h, "
-            "COUNT(*) FROM events WHERE chat_id=? AND ts>=? GROUP BY h",
-            (chat_id, now - 7 * 86400),
-        )
-    )
-    hvals = [hmap.get(h, 0) for h in range(24)]
 
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8, 7))
     ax1.plot(range(30), yvals, marker="o", color="#2b8a3e", linewidth=2)
