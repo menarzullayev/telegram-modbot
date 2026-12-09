@@ -39,8 +39,9 @@ def init_error_reporting(dsn: str | None, environment: str) -> None:
         dsn=dsn,
         environment=environment,
         before_send=scrub,
-        # Handlers log and swallow errors: only ERROR records become events.
-        integrations=[LoggingIntegration(event_level=logging.ERROR)],
+        # Handlers log and swallow errors: only ERROR records become events (no breadcrumbs).
+        integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+        traces_sample_rate=0.0,
         # No local variables, breadcrumbs, request data or automatic HTTP integrations.
         data_collection={
             "user_info": False,

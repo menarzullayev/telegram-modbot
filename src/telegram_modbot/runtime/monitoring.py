@@ -19,6 +19,7 @@ SLUG = "telegram-modbot-bot"
 
 LAST_OK = telemetry.LastTelegramOk()
 WATCHDOG_INTERVAL_S = 60.0
+PULSE_TIMEOUT_S = 10.0  # a hung getMe is abandoned; the watchdog goes on
 
 
 def start_error_reporting() -> None:
@@ -30,7 +31,8 @@ async def telegram_watchdog(last: telemetry.LastTelegramOk) -> None:
     """Records a successful getMe every minute; /ready only reads the recorded time."""
     while True:
         try:
-            await telegram_app.get_me()
+            async with asyncio.timeout(PULSE_TIMEOUT_S):
+                await telegram_app.get_me()
             last.mark()
         except Exception:
             telemetry.TELEGRAM_ERRORS.inc()

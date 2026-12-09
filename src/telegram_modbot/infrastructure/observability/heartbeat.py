@@ -37,13 +37,26 @@ async def beat_forever(
         await ping(session, key, slug, "" if await healthy() else "/fail")
 
 
+async def _evaluate_forever(healthy: Callable[[], Awaitable[bool]]) -> None:
+    """Without a key the loop still evaluates health each interval and sends nothing."""
+    while True:
+        await asyncio.sleep(INTERVAL)
+        await healthy()
+
+
 @contextlib.asynccontextmanager
 async def heartbeat(
     key: str | None, slug: str, healthy: Callable[[], Awaitable[bool]]
 ) -> AsyncIterator[None]:
-    """Run the heartbeat for as long as the block runs. No key: monitoring off."""
+    """Run the loop while the block runs. Without a key it checks health and sends no pings."""
     if not key:
-        yield
+        task = asyncio.create_task(_evaluate_forever(healthy))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         return
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
         await ping(session, key, slug, "/start")
