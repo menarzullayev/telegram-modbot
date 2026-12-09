@@ -38,6 +38,9 @@ dev = [
     "pytest-timeout==2.4.0",
     "pytest-randomly==5.1.0",
     "pytest-xdist==3.8.0",
+    "hypothesis==6.170.34",
+    "pytest-socket==0.8.1",
+    "time-machine==3.6.0",
 ]
 
 [build-system]
@@ -71,7 +74,7 @@ files = ["main.py", "src", "tests"]
 
 [tool.pytest.ini_options]
 timeout = 60
-addopts = "-ra --import-mode=importlib --strict-markers"
+addopts = "-ra --import-mode=importlib --strict-markers --allow-hosts=127.0.0.1,::1"
 testpaths = ["tests"]
 pythonpath = [".", "src", "tests"]
 

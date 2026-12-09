@@ -15,6 +15,16 @@ import tempfile as _tempfile
 os.environ.setdefault("MOD_DB", os.path.join(_tempfile.mkdtemp(prefix="modbot-test-"), "mod.db"))
 
 import pytest  # imported after the environment setup above
+from hypothesis import HealthCheck, settings
+
+settings.register_profile(
+    "ci",
+    max_examples=50,
+    deadline=None,
+    derandomize=True,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 
 @pytest.fixture(autouse=True)
