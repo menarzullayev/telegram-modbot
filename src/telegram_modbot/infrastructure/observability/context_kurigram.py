@@ -28,7 +28,7 @@ def _update_ids(update: Any) -> dict[str, Any]:
 
 
 def log_context[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
-    """Wrap a handler `(client, update, ...)`: bind its ids and name for the call."""
+    """Wrap a handler `(client, update, ...)`: clean context, ids and handler name while it runs."""
 
     @functools.wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -37,9 +37,10 @@ def log_context[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitabl
         structlog.contextvars.bind_contextvars(
             handler=f"{func.__module__}.{func.__qualname__}", **_update_ids(update)
         )
-        try:
-            return await func(*args, **kwargs)
-        finally:
-            structlog.contextvars.clear_contextvars()
+        result = await func(*args, **kwargs)
+        # On an error the context stays: the framework logs the exception after this frame, and the
+        # next update or request starts clean.
+        structlog.contextvars.clear_contextvars()
+        return result
 
     return wrapper

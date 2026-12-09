@@ -1,4 +1,4 @@
-"""The heartbeat's health check bounds the database ping: a hung database makes the process unhealthy."""
+"""The health check bounds the database ping: a hung database makes the process unhealthy."""
 
 import asyncio
 from typing import Any

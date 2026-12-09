@@ -1,4 +1,4 @@
-"""The Telegram watchdog's getMe has a timeout: a hung call is abandoned and the watchdog goes on."""
+"""The Telegram watchdog's getMe has a timeout: a hung call is abandoned, the watchdog goes on."""
 
 import asyncio
 from typing import Any
